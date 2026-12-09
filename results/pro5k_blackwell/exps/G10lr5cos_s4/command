@@ -1,0 +1,1 @@
+code/run_exp.sh GROUP=G10 SEED=4 GPUS=0,1 
