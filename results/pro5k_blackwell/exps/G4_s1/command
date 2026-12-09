@@ -1,0 +1,1 @@
+/home/tione/notebook/rlvr_alloc/code/run_exp.sh GROUP=G4 SEED=1 GPUS=2,3 
