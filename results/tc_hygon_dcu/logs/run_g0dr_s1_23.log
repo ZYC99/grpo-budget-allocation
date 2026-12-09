@@ -1,0 +1,9 @@
+[2026-12-02 09:42:45] run_g0dr_s1_23 starts on HCUs 2,3
+[2026-12-02 09:43:30] start G0dr_s1 on HCUs 2,3 (try 1)
+[2026-12-02 17:00:19] done  G0dr_s1
+merged G0dr_s1 200
+[2026-12-02 17:01:14] eval val G0dr_s1_200 (n=32) on HCU 2
+[2026-12-02 17:37:43] rescored val: 6 models
+[2026-12-02 17:38:28] eval test G0dr_s1_200 (n=16) on HCU 2
+[2026-12-02 17:56:37] rescored test_stage6: 6 models
+[2026-12-02 17:56:37] run_g0dr_s1_23 ALL DONE

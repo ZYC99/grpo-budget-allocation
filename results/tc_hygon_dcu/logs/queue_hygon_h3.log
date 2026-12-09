@@ -1,0 +1,79 @@
+[2026-11-28 23:57:10] queue_hygon_h3 starts on HCUs 0,1 (stage 6B: Dr.GRPO H3 control, interleaved seeds)
+[2026-11-28 23:57:55] smoke smoke_G11dr on HCUs 0,1
+[2026-11-29 00:09:10] SMOKE OK smoke_G11dr
+[2026-11-29 00:09:56] start G0dr_s0 on HCUs 0,1 (try 1)
+[2026-11-29 07:29:39] done  G0dr_s0
+merged G0dr_s0 200
+[2026-11-29 07:30:33] eval val G0dr_s0_200 (n=32) on HCU 0
+[2026-11-29 08:07:24] done eval diag/eval/G0dr_s0_200.parquet
+[2026-11-29 09:51:11] rescored val: 1 models
+[2026-11-29 09:51:57] eval test G0dr_s0_200 (n=16) on HCU 0
+[2026-11-29 10:10:01] done eval diag/test_stage6/G0dr_s0_200.parquet
+[2026-11-29 10:14:26] rescored test_stage6: 1 models
+[2026-11-29 10:15:11] start G11dr_s0 on HCUs 0,1 (try 1)
+[2026-11-29 10:15:20] FAIL  G11dr_s0 (try 1, see exps/G11dr_s0/train.log)
+[2026-11-29 10:16:05] start G11dr_s0 on HCUs 0,1 (try 2)
+[2026-11-29 10:16:14] FAIL  G11dr_s0 (try 2, see exps/G11dr_s0/train.log)
+[2026-11-29 10:16:59] start G0dr_s1 on HCUs 0,1 (try 1)
+[2026-11-29 10:17:07] FAIL  G0dr_s1 (try 1, see exps/G0dr_s1/train.log)
+[2026-11-29 10:17:52] start G0dr_s1 on HCUs 0,1 (try 2)
+[2026-11-29 10:18:01] FAIL  G0dr_s1 (try 2, see exps/G0dr_s1/train.log)
+[2026-11-29 10:18:01] skip G11dr_s1
+merged G11dr_s1 200
+[2026-11-29 10:18:55] eval val G11dr_s1_200 (n=32) on HCU 0
+[2026-11-29 10:19:28] FAIL eval diag/eval/G11dr_s1_200.parquet
+[2026-11-29 10:20:13] eval test G11dr_s1_200 (n=16) on HCU 0
+[2026-11-29 10:20:46] FAIL eval diag/test_stage6/G11dr_s1_200.parquet
+[2026-11-29 10:21:31] start G0dr_s2 on HCUs 0,1 (try 1)
+[2026-11-29 10:21:40] FAIL  G0dr_s2 (try 1, see exps/G0dr_s2/train.log)
+[2026-11-29 10:22:25] start G0dr_s2 on HCUs 0,1 (try 2)
+[2026-11-29 10:22:33] FAIL  G0dr_s2 (try 2, see exps/G0dr_s2/train.log)
+[2026-11-29 10:23:19] start G11dr_s2 on HCUs 0,1 (try 1)
+[2026-11-29 10:23:27] FAIL  G11dr_s2 (try 1, see exps/G11dr_s2/train.log)
+[2026-11-29 10:24:12] start G11dr_s2 on HCUs 0,1 (try 2)
+[2026-11-29 10:24:20] FAIL  G11dr_s2 (try 2, see exps/G11dr_s2/train.log)
+[2026-11-29 10:24:20] queue_hygon_h3 ALL DONE
+[2026-11-30 09:50:47] queue_hygon_h3 (lane 1, HCUs 0,1) resumes: G0dr_s0, G11dr_s0, G0dr_s1
+[2026-11-30 09:50:47] skip G0dr_s0
+[2026-11-30 09:50:47] skip eval diag/eval/G0dr_s0_200.parquet
+[2026-11-30 09:51:01] rescored val: 1 models
+[2026-11-30 09:51:01] skip eval diag/test_stage6/G0dr_s0_200.parquet
+[2026-11-30 09:51:15] rescored test_stage6: 1 models
+[2026-11-30 09:52:00] start G11dr_s0 on HCUs 0,1 (try 1)
+[2026-11-30 09:52:17] FAIL  G11dr_s0 (try 1, see exps/G11dr_s0/train.log)
+[2026-11-30 09:53:02] start G11dr_s0 on HCUs 0,1 (try 2)
+[2026-11-30 09:53:19] FAIL  G11dr_s0 (try 2, see exps/G11dr_s0/train.log)
+[2026-11-30 09:54:04] start G0dr_s1 on HCUs 0,1 (try 1)
+[2026-11-30 09:54:20] FAIL  G0dr_s1 (try 1, see exps/G0dr_s1/train.log)
+[2026-11-30 09:55:05] start G0dr_s1 on HCUs 0,1 (try 2)
+[2026-11-30 09:55:22] FAIL  G0dr_s1 (try 2, see exps/G0dr_s1/train.log)
+[2026-11-30 09:55:22] queue_hygon_h3 (lane 1) ALL DONE
+[2026-11-30 10:00:26] queue_hygon_h3 (lane 1, HCUs 0,1) resumes: G0dr_s0, G11dr_s0, G0dr_s1
+[2026-11-30 10:00:26] skip G0dr_s0
+[2026-11-30 10:00:26] skip eval diag/eval/G0dr_s0_200.parquet
+[2026-11-30 10:00:40] rescored val: 1 models
+[2026-11-30 10:00:40] skip eval diag/test_stage6/G0dr_s0_200.parquet
+[2026-11-30 10:00:54] rescored test_stage6: 1 models
+[2026-11-30 10:01:39] start G11dr_s0 on HCUs 0,1 (try 1)
+[2026-11-30 17:24:14] done  G11dr_s0
+merged G11dr_s0 200
+[2026-11-30 17:25:09] eval val G11dr_s0_200 (n=32) on HCU 0
+[2026-11-30 18:01:42] done eval diag/eval/G11dr_s0_200.parquet
+[2026-11-30 18:01:55] rescored val: 3 models
+[2026-11-30 18:02:40] eval test G11dr_s0_200 (n=16) on HCU 0
+[2026-11-30 18:20:38] done eval diag/test_stage6/G11dr_s0_200.parquet
+[2026-11-30 18:20:49] rescored test_stage6: 3 models
+code/scripts/queue_hygon_h3.sh: line 125: syntax error near unexpected token `('
+code/scripts/queue_hygon_h3.sh: line 125: `log "queue_hygon_h3 (lane 1) ALL DONE"'
+[2026-12-01 08:40:30] queue_hygon_h3 (lane 1, HCUs 0,1) resumes: G0dr_s0, G11dr_s0, G0dr_s1
+[2026-12-01 08:40:30] skip G0dr_s0
+[2026-12-01 08:40:30] skip eval diag/eval/G0dr_s0_200.parquet
+[2026-12-01 08:40:31] rescored val: 5 models
+[2026-12-01 08:40:31] skip eval diag/test_stage6/G0dr_s0_200.parquet
+[2026-12-01 08:40:31] rescored test_stage6: 5 models
+[2026-12-01 08:40:31] skip G11dr_s0
+[2026-12-01 08:40:31] skip eval diag/eval/G11dr_s0_200.parquet
+[2026-12-01 08:40:31] rescored val: 5 models
+[2026-12-01 08:40:31] skip eval diag/test_stage6/G11dr_s0_200.parquet
+[2026-12-01 08:40:32] rescored test_stage6: 5 models
+[2026-12-01 08:41:17] start G0dr_s1 on HCUs 0,1 (try 1)

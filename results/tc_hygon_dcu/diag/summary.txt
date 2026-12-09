@@ -1,0 +1,6 @@
+[s6h3_hygon] diag/merged/G0dr_s0_200 gen 2062s score 32s timeouts 3 greedy 0.440 greedy2 0.450 same 0.430 avg 0.385 maj 0.540 pass 0.766 invalid 0.044
+[s6h3_hygon] diag/merged/G11dr_s1_200 gen 2103s score 24s timeouts 2 greedy 0.442 greedy2 0.456 same 0.464 avg 0.393 maj 0.530 pass 0.758 invalid 0.048
+[s6h3_hygon] diag/merged/G11dr_s0_200 gen 2046s score 29s timeouts 3 greedy 0.452 greedy2 0.456 same 0.402 avg 0.393 maj 0.542 pass 0.756 invalid 0.044
+[s6h3_hygon] diag/merged/G0dr_s2_200 gen 2072s score 29s timeouts 3 greedy 0.428 greedy2 0.440 same 0.398 avg 0.389 maj 0.530 pass 0.768 invalid 0.048
+[s6h3_hygon] diag/merged/G11dr_s2_200 gen 2077s score 19s timeouts 1 greedy 0.456 greedy2 0.470 same 0.402 avg 0.392 maj 0.534 pass 0.786 invalid 0.044
+[s6h3_hygon] diag/merged/G0dr_s1_200 gen 2053s score 15s timeouts 0 greedy 0.448 greedy2 0.444 same 0.402 avg 0.389 maj 0.542 pass 0.762 invalid 0.047
