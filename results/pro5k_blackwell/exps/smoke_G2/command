@@ -1,0 +1,1 @@
+code/run_exp.sh GROUP=G2 SEED=0 GPUS=6,7 
