@@ -1,0 +1,61 @@
+#!/bin/bash
+# One-off test-set evaluation (research/PLAN.md, 11 月 12 日 18:20). Starts when both queue_1112.sh lanes have exited:
+#   setsid nohup bash code/scripts/queue_test.sh 2642492 2642493 > logs/queue_test.log 2>&1 < /dev/null &
+# Evaluates the fixed list of step-200 models once on data/test_all.parquet (MATH500, AIME24, AIME25, AMC23):
+# two greedy passes and 16 samples at T=1 per problem, one model per GPU on GPUs 0-3, then both scorers.
+# A model that already has a result is never evaluated again. Nothing is ever killed.
+set -uo pipefail
+ROOT=/home/tione/notebook/rlvr_alloc
+cd $ROOT; source .venv_pin/bin/activate
+GPUS=0,1,2,3
+OUT=diag/test
+mkdir -p $OUT diag/logs_test diag/lists
+log() { echo "[$(date '+%F %T')] $*"; }
+
+log "waiting for queue_1112.sh (pids $*)"
+for pid in "$@"; do
+  while grep -qa "queue_1112.sh" /proc/$pid/cmdline 2>/dev/null; do sleep 60; done
+done
+log "queue_1112.sh has ended"
+ok=0
+while [ $ok -lt 3 ]; do
+  used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i $GPUS | sort -n | tail -1)
+  if [ "${used:-99999}" -lt 2000 ]; then ok=$((ok + 1)); else ok=0; fi
+  sleep 20
+done
+
+python code/scripts/diag_test_set.py
+LIST=diag/lists/test.txt
+{
+  echo base
+  for g in G0lr5cos G1lr5cos G10lr5cos G0b256lr5cos G11lr5cos G0 G7 G11; do
+    for s in 0 1 2; do echo ${g}_s${s}_200; done
+  done
+} > $LIST
+while read -r m; do [ -d diag/merged/$m ] || log "NOT MERGED, will be skipped: $m"; done < $LIST
+
+log "test evaluation of $(wc -l < $LIST) models on GPUs $GPUS"
+for pass in 1 2; do
+  k=0
+  for gpu in ${GPUS//,/ }; do
+    (
+      i=0
+      while read -r m; do
+        if [ $((i % 4)) -eq $k ] && [ ! -f $OUT/$m.parquet ] && [ -d diag/merged/$m ]; then
+          CUDA_VISIBLE_DEVICES=$gpu python code/scripts/diag_eval.py --model diag/merged/$m --data $ROOT/data/test_all.parquet \
+            --n 16 --out $OUT/$m.parquet > diag/logs_test/$m.txt 2>&1 < /dev/null
+        fi
+        i=$((i + 1))
+      done < $LIST
+    ) &
+    k=$((k + 1))
+  done
+  wait
+done
+missing=0
+while read -r m; do [ -f $OUT/$m.parquet ] || { missing=$((missing + 1)); log "MISSING $OUT/$m.parquet"; }; done < $LIST
+log "test evaluation finished, $missing missing"
+DIAG_EVAL=$OUT DIAG_DATA=data/test_all.parquet DIAG_SCORES=diag/scores_test DIAG_CSV=diag/scores_test.csv \
+  flock diag/.rescore.lock python code/scripts/diag_rescore.py > logs/diag_rescore_test.log 2>&1
+log "rescored: $(ls diag/scores_test/*.parquet 2>/dev/null | wc -l) models in diag/scores_test"
+log "TEST ALL DONE"

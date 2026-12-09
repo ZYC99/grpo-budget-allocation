@@ -1,0 +1,1056 @@
+\documentclass{article}
+
+% 模板：NeurIPS 2026（课程提供的 NIPS26_RL_Course.zip），neurips_2026.sty 未改动。
+% 中文报告，用 XeLaTeX 编译（tectonic neurips_2026.tex，或 Overleaf 选 XeLaTeX）。
+\usepackage[preprint]{neurips_2026}
+
+% XeLaTeX 下不需要模板原有的 inputenc 和 T1 fontenc。Fandol 字体随 TeX 发行版提供，换机器编译结果不变。
+\usepackage[UTF8,scheme=plain,fontset=fandol]{ctex}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+  ItalicFont=*-italic,BoldItalicFont=*-bolditalic] % Times 字形，与模板的 ptm 一致
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\hypersetup{hidelinks}
+
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+\renewcommand{\refname}{参考文献}
+\floatname{algorithm}{算法}
+\renewcommand{\algorithmicrequire}{\textbf{输入：}}
+\algrenewcommand\algorithmiccomment[1]{\hfill $\triangleright$ #1}
+% 模板把摘要标题写死为 Abstract，这里只改标题文字
+\renewenvironment{abstract}{%
+  \vskip 0.075in%
+  \centerline{\large\bf 摘要}%
+  \vspace{0.5ex}%
+  \begin{quote}%
+}{%
+  \par%
+  \end{quote}%
+  \vskip 1ex%
+}
+\newcommand{\impl}{\texttt{implicit}}
+\newcommand{\corr}{\texttt{corrected}}
+\newcommand{\rw}{\texttt{reweight-only}}
+
+\title{GRPO 采样预算分配的收益解耦分析}
+
+\author{%
+  [组号]：[成员 A]、[成员 B]、[成员 C]、[成员 D]、[成员 E] \\
+  强化学习课程大作业 · 路线 A 算法创新型 \\
+  研究报告（草稿）· 2026 年 11 月 14 日 \\
+}
+
+
+\begin{document}
+
+
+\maketitle
+
+
+\begin{abstract}
+采样分配同时改变题目的损失权重和梯度估计方差。本组用三种聚合方式拆分两者，在共同信号方向等假设下分析每条回答的信息量，并提出按后验 $\mathbb{E}[p(1-p)]$ 集中补采的规则 G11。在 Qwen2.5-Math-1.5B 上完成 18 组、每组 3 个种子的对照，以 458 道干净验证题上的 avg@32 为主指标。动态采样与批量翻倍的准确率接近，后者少用 14\%--31\% 的生成 token。命中效用减少零优势组却降低准确率；G11 在低学习率和余弦调度下分别提高 0.40、0.84 个点，但种子间差异仍大。重加权未显示可分辨的正收益。400 步对照揭示稳定性限制：峰值 $5\times10^{-6}$ 时三个种子的准确率为 39.26\%、7.95\%、39.03\%，保留崩溃种子后的均值为 28.75\%；峰值减半后均值为 37.32\%，比批量 256、200 步低 0.99 个点。实际 token 预算接近但未完全相等，测试集尚未评测。
+
+\end{abstract}
+
+
+\section{引言}
+\label{sec:intro}
+
+GRPO~\cite{shao2024deepseekmath} 是用可验证奖励训练大模型推理的常用算法，它用同一道题的多条回答互相比较，代替 PPO~\cite{schulman2017ppo} 中的价值网络。每一轮训练取一批题（本组每批 128 题），每道题让当前模型生成 $G=8$ 条回答，由规则判分，在组内计算优势，再用策略梯度更新模型。优势是在组内相对计算的，这带来两个问题。
+
+\textbf{全对或全错的题不产生梯度。} 如果一道题的 8 条回答得分相同，优势的分子为 0，这道题对本轮更新没有贡献（下称零优势组），但生成这 8 条回答的算力已经花掉。本组用 Qwen2.5-Math-1.5B~\cite{yang2024qwen25math} 在训练集上每题采样 8 次（温度 1.0，每个来源抽 500 题），全错的题占 49\%，没有一道题 8 次全对（图~\ref{fig:zero}）。
+
+\textbf{分配方法的收益来源没有被区分。} 针对上一个问题，已有工作按估计的难度调整每道题的采样数。但在按 token 平均的损失下，“给某类题多采样”同时做了两件事：提高这类题的权重，和降低它们的梯度估计方差。这个区分有实际意义：如果提升主要来自权重，只改损失权重就能获得，不需要额外生成；如果主要来自方差，就应该按方差最优的原则分配采样。
+
+\begin{figure}[!h]
+  \centering
+  \includegraphics[width=0.42\linewidth]{figures/zero_rate_by_subset.png}
+  \caption{基座模型 Qwen2.5-Math-1.5B 在各训练子集上 8 次全部答错的题目比例（温度 1.0）。全错的题组内优势为 0，不产生梯度。本组实测，pro5k，2026-11-02，DAPO 与 MATH 各抽 500 题。}
+  \label{fig:zero}
+\end{figure}
+
+本文的研究问题是：在生成算力相同的条件下，采样分配带来的变化中有多少来自权重、有多少来自采样本身，以及应该按什么目标分配。本文的工作包括：
+
+\begin{itemize}
+  \item 把“每道题采多少条”（分配规则 $R$）和“每道题在损失中占多大权重”（权重控制 $C$）作为两个独立变量，用三种损失聚合方式拆分（第~\ref{sec:method}~节）。
+  \item 推导每条回答的信息量，得到四个推论：动态采样等于放大批量；任何重加权最多比 GRPO 多 2.7\% 的信息；分配应该最大化 $\sum_q (n_q-1)p_q(1-p_q)$；减少零优势组和增加信息不是一回事（第~\ref{sec:info}~节）。
+  \item 据此提出信息最优分配：试采后按后验 $\mathbb{E}[p(1-p)]$ 从高到低集中补采（第~\ref{sec:info}~节）。
+  \item 完成 18 组三种子对照，包含 G11 余弦和两组 400 步实验；保留崩溃运行，逐项对照预先写下的预测（第~\ref{sec:results}~节、附录~\ref{app:stage4}）。
+  \item 发现最初使用的贪心验证指标分辨不了 1 个点以内的差异，以及验证集有 42 道题与训练集重复，并给出处理办法（第~\ref{sec:setup}~节）。
+\end{itemize}
+
+测试集尚未评测。H2、H3 没有做实验，本文用推导给出了它们的效应上界。本文的结论都以此为限。
+
+
+\section{相关工作}
+\label{sec:related}
+
+\textbf{按难度调整采样。} DAPO 动态采样~\cite{yu2025dapo}、HORA~\cite{wang2026hora}、Knapsack RL~\cite{li2025knapsack} 和 GRESO~\cite{zheng2025greso} 等方法与本组最接近，完整对比见附录~\ref{app:refs} 表~\ref{tab:related}。ThinkPrior~\cite{sha2026thinkprior} 统计均匀采样约 39\% 的回答落在零优势组，并用外部先验解决冷启动；V$_{0.5}$~\cite{zhang2026v05} 用价值模型作先验，按需补采。这些方法的共同点是把采样集中到估计最有信息的题上。据本组目前的检索，已有工作没有对权重变化和方差变化分别做对照实验。
+
+\textbf{优势估计器与方差最优分配。} Dr.GRPO~\cite{liu2025drgrpo} 去掉优势中的标准差归一化，文献~\cite{bay2026identity} 把 GRPO、Dr.GRPO 和 DAPO 统一到组内标准差上分析，这与第~\ref{sec:confound}~节的隐含权重相关。Neyman 最优分配~\cite{neyman1934} 来自分层抽样；VSR~\cite{wang2026vsr} 把它用于选择重置状态，本组把它用于同一批题之间的采样数分配。
+
+
+\section{方法}
+\label{sec:method}
+
+\subsection{GRPO 与按 token 平均的损失}
+
+规则判分时，最后一行答案与标准答案等价得 $+1$，否则得 $-1$。题 $q$ 的第 $i$ 条回答的优势为：
+\begin{equation}
+  \hat{A}_{q,i} = \frac{r_{q,i} - \mathrm{mean}(r_{q,1},\ldots,r_{q,G})}{\mathrm{std}(r_{q,1},\ldots,r_{q,G}) + \varepsilon}.
+\end{equation}
+DAPO~\cite{yu2025dapo} 提出并被 verl 默认采用的损失聚合方式是按 token 平均（token-mean）。题 $q$ 采 $n_q$ 条回答时，整批损失为：
+\begin{equation}
+  L = \frac{1}{T}\sum_{q}\sum_{i=1}^{n_q}\sum_{t=1}^{|o_{q,i}|}\ell_{q,i,t},\qquad T = \sum_{q}\sum_{i=1}^{n_q}|o_{q,i}|.
+  \label{eq:token-mean}
+\end{equation}
+本组的基线采用这种聚合方式，裁剪范围为 $[0.8, 1.28]$，不加 KL 项。每批只更新一次，训练完全 on-policy，日志中裁剪比例全程为 0，所以裁剪实际上不起作用。
+
+\subsection{再分配同时改变了权重和方差}
+\label{sec:confound}
+
+由式~\eqref{eq:token-mean}，题 $q$ 在损失中占的比重约为 $n_q \times$ 平均回答长度 $/\,T$。把一道题的采样数从 8 增加到 16，它在这一轮更新中的权重大约翻倍；与此同时，这道题的梯度由更多样本平均得到，估计方差从 $\sigma^2/8$ 降到 $\sigma^2/16$。
+
+优势估计器本身也隐含难度权重。设题 $q$ 的正确率为 $p$，奖励取 $\pm 1$，一组回答优势绝对值的期望（可视为这道题的“梯度分量”）在 GRPO（除以标准差）和 Dr.GRPO（不除标准差）下分别为：
+\begin{equation}
+  \text{GRPO：}\ \mathbb{E}|\hat{A}| = 2\sqrt{p(1-p)},\qquad \text{Dr.GRPO：}\ \mathbb{E}|\hat{A}| = 4p(1-p).
+\end{equation}
+两种估计器都对 $p=0.5$ 的题给最大权重，但对很难或很易的题，GRPO 给的权重比 Dr.GRPO 大。分配规则叠加在估计器上，一道题的有效权重约为 $n_q \times$ 估计器权重，在一种估计器下调好的分配规则，换到另一种估计器下不一定合适。
+
+\subsection{可检验假设}
+
+\begin{itemize}
+  \item \textbf{H1（解耦）：} 分配带来的提升中，有相当一部分可以由“只调整权重、不增加采样”复现。恢复比例定义为
+  \begin{equation}
+    \rho = \frac{\mathrm{Acc}_{\text{只重加权}} - \mathrm{Acc}_{\text{GRPO}}}{\mathrm{Acc}_{\text{分配}} - \mathrm{Acc}_{\text{GRPO}}},
+  \end{equation}
+  $\rho \ge 0.5$ 支持 H1；$\rho$ 接近 0 说明提升主要来自方差降低。
+  \item \textbf{H2（Neyman 分配）：} 先定目标权重 $w_q$，再按 $n_q \propto w_q\sigma_q$ 分配采样（推导见附录~\ref{app:theory}），在相同 token 预算下优于按 $p(1-p)$ 分配。判据是验证集准确率更高，且差异大于 3 个种子间的波动。
+  \item \textbf{H3（估计器匹配）：} 最优分配规则随优势归一化方式（GRPO 或 Dr.GRPO）改变。判据是同一分配规则在两种估计器下的排名不同。
+\end{itemize}
+
+\subsection{统一的分配框架}
+
+已有的分配方法都可以写成某个分配规则 $R$ 搭配默认的权重控制 $C$。每一轮训练先试采、更新后验，再按规则 $R$ 补采，最后按 $C$ 聚合损失（附录~\ref{app:theory} 算法~\ref{alg:framework}）。
+
+每道题维护一个 Beta$(\alpha,\beta)$ 后验，先验取 Beta(0.81, 5.29)，由基座模型在 1,000 道训练题上的 pass@8 按矩估计拟合（用均匀先验 Beta(1, 1) 时，试采 4 条全错的题仍会分到接近平均的采样数）。答对一次 $\alpha$ 加 1，答错一次 $\beta$ 加 1。模型在训练中会变化，每访问一次，旧观测按折扣 $\gamma = 0.5$ 衰减。各分配组每步的回答总数固定为 1,024 条；动态采样和批量 256 是额外预算对照。回答长度会变化，本文同时报告实际生成 token；固定步数的终点比较不等同于严格等 token 比较。
+
+\subsection{三种权重控制方式}
+
+记 $n_q^R$ 为规则 $R$ 本来会分给题 $q$ 的采样数，$\bar{l}_q$ 为题 $q$ 的平均回答长度：
+\begin{align}
+  \impl:\quad & L = \frac{1}{T}\sum_{q}\sum_{i=1}^{n_q}\sum_{t}\ell_{q,i,t}, & & \text{权重} \propto n_q\bar{l}_q; \\
+  \corr:\quad & L = \frac{1}{T}\sum_{q}\frac{c}{n_q}\sum_{i=1}^{n_q}\sum_{t}\ell_{q,i,t}, & & \text{权重} \propto \bar{l}_q; \\
+  \rw:\quad & L = \frac{1}{T}\sum_{q}c\,w_q\sum_{i=1}^{8}\sum_{t}\ell_{q,i,t},\ \ w_q = \frac{n_q^R}{8}, & & \text{权重} \propto n_q^R\bar{l}_q.
+\end{align}
+常数 $c$ 使全批按 token 加权的平均缩放系数为 1，保证各组的梯度总体尺度相当。\corr{} 只抵消分配带来的 $n_q$ 倍数，保留回答长度造成的差异，所以每题权重与均匀采样完全一致；如果把每题权重都拉成相同，就会同时抹掉长度加权，多出一个差异。\rw{} 里的 $n_q^R$ 只用来算权重，实际仍每题采样 8 次。这样一来，\impl{} 与 \corr{} 采样完全相同，只差权重变化；\rw{} 与原始 GRPO 采样完全相同，只差权重变化。比较这三者与原始 GRPO，就能分出两种变化各自的贡献。
+
+\subsection{每条回答的信息量与信息最优分配}
+\label{sec:info}
+
+记 $s=\nabla\log\pi(o\mid q)$，$u_q=\mathbb{E}[s\mid\text{对}]-\mathbb{E}[s\mid\text{错}]$。奖励取 $\pm1$，题 $q$ 的 $n$ 条回答中有 $k$ 条答对时，除以标准差后的组梯度为
+\begin{equation}
+  G_q=\sum_i \hat A_{q,i}\,s_{q,i}=\sqrt{k(n-k)}\,\big(\bar s_{\text{对}}-\bar s_{\text{错}}\big).
+\end{equation}
+设两类回答的得分协方差相同，记为 $\Sigma$，则给定 $k$ 时
+\begin{equation}
+  \mathbb{E}[G_q]=\sqrt{k(n-k)}\;u_q,\qquad \mathrm{Cov}[G_q]=k(n-k)\Big(\frac1k+\frac1{n-k}\Big)\Sigma=n\,\Sigma .
+  \label{eq:group}
+\end{equation}
+有效组的噪声只与采样数 $n$ 有关，与 $k$ 无关；零优势组（$k=0$ 或 $k=n$）的信号和噪声都是零。本组实测，不同题目分布下训练得到的权重变化方向余弦超过 0.99（附录~\ref{app:theory}），所以近似认为各题的 $u_q$ 在共同方向上的投影相同，记为 $a$，该方向上单条回答的噪声为 $\sigma$。组权重为 $w_g$ 时，整批梯度的信噪比为
+\begin{equation}
+  \mathrm{SNR}=\frac{a\sum_g w_g\,x_g}{\sigma\sqrt{\sum_{g\,\text{有效}} w_g^2\,n_g}},\qquad x_g=\sqrt{k_g(n_g-k_g)} .
+  \label{eq:snr}
+\end{equation}
+由式~\eqref{eq:snr} 得到四个推论，推导见附录~\ref{app:info}。
+
+\begin{itemize}
+  \item \textbf{动态采样等于放大批量。} 零优势组既不进分子也不进分母，信噪比只由有效组的集合决定。保留 $B$ 个有效组，等价于均匀采样 $B/\mathbb{E}[\pi]$ 道题，其中 $\pi$ 是一组成为有效组的概率。
+  \item \textbf{重加权的上界。} 由 Cauchy--Schwarz 不等式，最优权重是 $w_g\propto x_g/n_g$，乘回组梯度后正是不除标准差的 Dr.GRPO~\cite{liu2025drgrpo}。$n=8$ 时 $x_g$ 只在 2.65 到 4 之间，GRPO 的信息量只比最优权重少 2.7\%。任何只依赖 $(q,k)$ 的重加权都受这个上界限制。
+  \item \textbf{分配的目标。} 最优权重下整批的信息量是 $\sum_q (n_q-1)\,p_q(1-p_q)$，对 $n_q$ 是线性的，所以最优分配是把回答集中到 $p(1-p)$ 最大的题上。每条回答的信息不超过 0.25，基线约为 0.08--0.09，任何分配或选题规则最多把信息量提高到约 3 倍。
+  \item \textbf{零优势组比例不是好的目标。} 把一道试采全错的题补采到出现一条正确回答，得到的是 $k=1$ 的组，信息量只有 $(n-1)/n$；同样的回答数用在 $p\approx0.5$ 的题上，信息量随 $n$ 线性增加。以“减少零优势组”为目标的命中效用规则，在本组的模拟中信息量比均匀采样低 21\%。
+\end{itemize}
+
+\textbf{信息最优分配（G11）。} 按第三个推论，试采 $g_0=4$ 条后，计算每道题后验的 $\mathbb{E}[p(1-p)]=\alpha\beta/\big((\alpha+\beta)(\alpha+\beta+1)\big)$，从高到低每题补到 $n_{\max}=16$ 条，预算用完为止。每道题至少有 4 条回答，每步的回答总数不变。模拟中它的每步信噪比是均匀采样的 1.25 倍，同时零优势组从 50\% 升到 59\%。
+
+
+\section{实验结果}
+\label{sec:results}
+
+\subsection{实验设置}
+\label{sec:setup}
+
+\textbf{训练。} 模型为 Qwen2.5-Math-1.5B，训练集 10,662 题（DAPO-Math-17k~\cite{yu2025dapo} 与 MATH~\cite{hendrycks2021math} Level 3--5 各半）。每步 128 题、共 1,024 条回答，每步只做一次更新，主要对照运行 200 步，每组 3 个种子；新增两组 400 步对照（附录~\ref{app:stage4}）。主要学习率有两档：最初设置的 $1\times10^{-6}$，和调好后的余弦调度（$5\times10^{-6}$ 降到 $5\times10^{-7}$，附录~\ref{app:lr}）。除分配规则、权重控制和批量外，各组的设置相同（附录~\ref{app:setup}）。
+
+\textbf{指标。} 取预定终点的模型（主要为第 200 步），在验证集上每题采样 32 次（温度 1.0），报告平均准确率 avg@32，判分与训练相同。组间差按同种子、同题配对，标准误由题目重抽样得到，不包含完整的训练种子不确定性；新增结果另报逐种子数值。前两轮实验用的是训练日志里的贪心验证准确率，它不适合做主指标：同一个模型重复贪心解码，6\%--7\% 的题结果不同，单次评测因此有 0.8 个点的波动，3 对 3 的可检测差异是 2.1 个点。前两轮在贪心指标下的结果见附录~\ref{app:greedy}。
+
+\textbf{验证集。} 验证集 500 题中有 42 题与某道训练题相同：DAPO-Math-17k 本身包含 MATH 的题，去重只在各来源内部做了。各组共用同一个验证集，组间比较仍然公平，但重复题上的差异被放大（附录~\ref{app:info}）。下面以去掉重复题后的 458 题为准，同时给出全部 500 题的数值。MATH500、AIME24、AIME25、AMC23 四个测试集尚未评测。
+
+\subsection{主结果}
+
+\begin{table}[t]
+  \caption{各组第 200 步的结果，每组 3 个种子。“预测”是模拟得到的每步信噪比与均匀采样之比（第~\ref{sec:info}~节）。零优势组是训练最后 40 步的平均，G1 统计的是过滤前生成的全部题组。生成量是全程生成的 token 数。最后一列是在 458 道干净题上相对同一学习率下 G0 的差，逐题配对，$\pm$ 后为标准误。}
+  \label{tab:main}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{2.3pt}
+  \begin{tabular}{@{}llccccccc@{}}
+    \toprule
+    & & & & 零优势组 & 生成量 & \multicolumn{2}{c}{avg@32（\%）} & \\
+    \cmidrule(lr){7-8}
+    组 & 采样 & 权重 & 预测 & （\%） & （亿） & 500 题 & 458 题 & 相对 G0 \\
+    \midrule
+    \multicolumn{9}{@{}l}{\emph{学习率 $1\times10^{-6}$}} \\
+    G0 GRPO & 均匀 8 条 & \impl & 1.00 & 49.5 & 1.80 & 32.82 & 32.18 & --- \\
+    G2 & 试采 + $p(1-p)$ & \impl & 1.08 & 51.0 & 1.70 & 32.77 & 32.08 & $-0.10\pm0.19$ \\
+    G3 & 同 G2 & \corr & 1.06 & 50.7 & 1.71 & 32.99 & 32.33 & $+0.15\pm0.17$ \\
+    G4 & 均匀 8 条 & \rw（G2） & 0.99 & 49.8 & 1.80 & 33.00 & 32.32 & $+0.14\pm0.16$ \\
+    G7 & 试采 + 命中效用 & \impl & 0.89 & 42.8 & 1.82 & 32.40 & 31.80 & $-0.38\pm0.18$ \\
+    G8 & 同 G7 & \corr & 0.84 & 42.5 & 1.82 & 32.29 & 31.63 & $-0.55\pm0.18$ \\
+    G9 & 均匀 8 条 & \rw（G7） & 0.84 & 49.4 & 1.81 & 32.58 & 31.96 & $-0.22\pm0.18$ \\
+    G11（本组） & 试采 + 信息最优 & \impl & 1.25 & 57.2 & 1.68 & 33.27 & 32.58 & $+0.40\pm0.18$ \\
+    G10 & 从 2 倍候选选题 & \impl & 1.18--1.29 & 29.6 & 1.66 & 33.45 & 32.79 & $+0.61\pm0.21$ \\
+    G1 DAPO-DS & 过采样后过滤 & \impl & 1.41 & 49.9 & 4.15 & 33.77 & 33.04 & $+0.86\pm0.23$ \\
+    G0，批量 256 & 均匀 8 条 & \impl & 1.41 & 50.8 & 3.56 & 33.96 & 33.27 & $+1.09\pm0.22$ \\
+    \midrule
+    \multicolumn{9}{@{}l}{\emph{余弦调度，峰值 $5\times10^{-6}$}} \\
+    G0 GRPO & 均匀 8 条 & \impl & 1.00 & 58.6 & 1.70 & 38.12 & 37.00 & --- \\
+    G11（本组） & 试采 + 信息最优 & \impl & & 63.8 & 1.69 & 39.12 & 37.84 & $+0.84\pm0.27$ \\
+    G10 & 从 2 倍候选选题 & \impl & & 39.2 & 1.61 & 38.78 & 37.50 & $+0.50\pm0.26$ \\
+    G1 DAPO-DS & 过采样后过滤 & \impl & 1.41 & 60.5 & 4.77 & 39.63 & 38.28 & $+1.28\pm0.33$ \\
+    G0，批量 256 & 均匀 8 条 & \impl & 1.41 & 60.7 & 3.29 & 39.68 & 38.31 & $+1.31\pm0.29$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+表~\ref{tab:main} 是 16 组 200 步对照；两组 400 步对照见第~\ref{sec:levers}~节及附录~\ref{app:stage4}。基座模型的 avg@32 是 9.8\%，其中 44\% 的采样没有可解析的答案；训练 200 步后各组的格式错误都降到约 4\%。
+
+\subsection{动态采样与大批量的收益接近}
+\label{sec:ds}
+
+第~\ref{sec:info}~节的第一个推论说，动态采样的作用与把批量放大到 $1/\mathbb{E}[\pi]\approx2$ 倍相同。两种学习率下的对照都支持这一点。
+
+\begin{itemize}
+  \item \textbf{学习率 $1\times10^{-6}$：} G1 比 G0 高 $0.86\pm0.23$，批量 256 的 G0 高 $1.09\pm0.22$，两者之差是 $+0.23\pm0.18$。
+  \item \textbf{余弦调度：} G1 高 $1.28\pm0.33$，批量 256 高 $1.31\pm0.29$，两者之差是 $+0.03\pm0.26$。训练末段的熵（0.050 对 0.054）和训练准确率（50.0\% 对 49.5\%）也接近。
+  \item \textbf{生成量：} 动态采样要丢掉多抽的题组，达到同样的效果，直接放大批量少用 14\%（$1\times10^{-6}$）和 31\%（余弦）的生成量。
+\end{itemize}
+
+这些终点结果支持大批量解释，但三个种子不足以证明严格等价；该对照也不是等 token 的效率比较。
+
+\subsection{零优势组比例不是好的优化目标}
+\label{sec:zero}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.62\linewidth]{figures/zero_adv_vs_gain.png}
+  \caption{学习率 $1\times10^{-6}$ 下，各分配规则的零优势组比例与 avg@32 变化。纵轴是 458 道干净题上相对 G0 的差，误差条为 $\pm1$ 个标准误。零优势组更少的规则准确率更低，更多的反而更高。pro5k，2026-11-11，每组 3 个种子。}
+  \label{fig:zero-gain}
+\end{figure}
+
+已有的分配方法大多以减少零优势组为目标。图~\ref{fig:zero-gain} 显示这个目标与准确率的方向相反。
+
+\begin{itemize}
+  \item \textbf{命中效用（G7、G8）}把零优势组从 49.5\% 降到约 42.7\%，avg@32 低 0.38 和 0.55 个点，6 个种子的差全部为负。
+  \item \textbf{信息最优分配（G11）}把零优势组升到 57.2\%，avg@32 高 $0.40\pm0.18$，3 个种子同号；相对 G7 高 $0.78\pm0.21$。它的生成量比 G0 少 7\%，每步耗时多 4 秒。代价是覆盖率（训练中至少产生过一次有效组的题目比例）从 67.4\% 降到 57.8\%，pass@32 没有变化（69.5\% 对 69.8\%）。
+  \item \textbf{G11 加余弦调度。} 比对应 G0 高 $0.84\pm0.27$ 个点，三个配对差为 $+0.19$、$+0.41$、$+1.91$，生成量与 G0 接近。均值落在预先预测的 $+0.2$ 到 $+0.9$ 内，但第三个种子的贡献较大，跨种子证据仍有限（附录~\ref{app:stage4}）。
+  \item \textbf{按 $p(1-p)$ 分配（G2、G3）}的每题采样数只在 5 到 11 之间变化，预测的效应约 $+0.2$，实测与 G0 分不开。
+\end{itemize}
+
+命中效用与 G11 的方向支持信息量解释；G2、G3 的预测小幅增益没有被验证。预先指定的合并检验 $\{$G7, G8, G9$\}-\{$G2, G3$\}$ 预测 $-0.5$，实测 $-0.40\pm0.14$（全部 500 题上是 $-0.46\pm0.13$）。
+
+\subsection{重加权未显示可分辨的正收益}
+\label{sec:h1split}
+
+H1 假设分配的收益有一半以上可以由只改权重复现。现有结果不支持这一假设。
+
+\begin{itemize}
+  \item \textbf{只改权重的两组没有可分辨的正效应。} G4 是 $+0.14\pm0.16$，G9 是 $-0.22\pm0.18$。这与重加权的 2.7\% 上界一致。
+  \item \textbf{命中效用的拆分。} 只保留采样变化的 G8 是 $-0.55$，只保留权重变化的 G9 是 $-0.22$，两者都有的 G7 是 $-0.38$。变化主要来自采样。
+  \item \textbf{恢复比例 $\rho$ 仍然算不出来。} 按 $p(1-p)$ 分配的 G2 自身与 G0 分不开，分母接近零。能下的结论是：在本文的精度（约 0.2 个点）内，没有观察到重加权带来的收益。
+\end{itemize}
+
+H2 和 H3 没有做实验：按模拟，Neyman 分配多 6\% 的信息，Dr.GRPO 多 2.7\%，对应的 avg@32 变化都在 0.2 个点以内。
+
+\subsection{各因素的大小与 400 步对照}
+\label{sec:levers}
+
+同样是 G0，余弦调度比 $1\times10^{-6}$ 高 $4.82\pm0.54$ 个点，不增加生成量；批量翻倍再提高约 1.3 个点，但生成量接近翻倍。G11 的增益为 0.40--0.84 个点；G10 余弦的 $+0.50\pm0.26$ 主要来自一个种子，补到五个种子的诊断尚未完成。
+
+\textbf{更多步数需要同时检查稳定性。} 批量 128、400 步、余弦峰值 $5\times10^{-6}$ 的三个种子在干净题上分别为 39.26\%、\textbf{7.95\%}、39.03\%。种子 1 出现后期崩溃，仍保留在主统计中：均值 28.75\%，比批量 256、200 步低 9.56 个点；另两个种子则分别高 0.49、0.59 个点。因此不能说每个长训练运行都更差。峰值减半为 $2.5\times10^{-6}$ 后，三个种子均未出现同类崩溃，均值为 37.32\%，相对普通 G0 余弦为 $+0.31\pm0.25$，相对大批量为 $-0.99\pm0.29$。
+
+两组 400 步的生成量比大批量多 3.7\%、2.5\%，只构成近似预算对照。高峰值组的退化预测得到支持，均值差预测失败；低峰值组点估计符合预测，尚非等效性证明。逐种子统计、预测对照及训练题补充诊断见附录~\ref{app:stage4}。
+
+\section{结论}
+\label{sec:conclusion}
+
+本文用 18 组三种子对照拆分 GRPO 采样分配的作用。动态采样与大批量收益接近，后者少用 14\%--31\% 的生成 token；减少零优势组不是可靠目标。信息量分析导出的 G11 在两种学习率下均有小幅正向结果，重加权尚无可分辨的正收益。400 步高峰值组发生一次崩溃，降低峰值后未再出现同类崩溃，但均值仍低于大批量组。
+
+\textbf{局限。} 仅一个模型和一种数据配比。共同方向假设和信息量到速度的换算仍需验证；题目重抽样误差不能替代训练种子不确定性，G11 余弦增益在三个种子间差异较大。400 步结果全部保留崩溃种子，预算也未严格相等；不能据此宣称大批量普遍优于长训练。训练与验证的差距尚未完全解释。G0/G10 补种子诊断及测试集评测未完成，H2、H3 只有理论分析。
+
+\bibliography{neurips_2026}
+%\bibliographystyle{nips_conference}
+\bibliographystyle{abbrv}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\appendix
+
+\section{实验设置}
+\label{app:setup}
+
+\subsection{数据}
+
+\begin{itemize}
+  \item 训练集 10,662 题：DAPO-Math-17k 下采样 5,331 题，MATH 训练集 Level 3--5 共 5,331 题。两个来源 1:1 配比，使题目正确率分布在 0 到 1 之间。
+  \item 验证集 500 题（两个来源各 250 题），只用于选择超参数和 checkpoint。
+  \item 测试集：MATH500、AIME24、AIME25、AMC23，只在最终 checkpoint 上评测一次。
+  \item 去污染：与四个测试集做规范化后的完全匹配与子串匹配，已剔除 14 道重复题。
+  \item 已知问题：训练集与验证集之间、训练集内部的去重只在各来源内部做了。验证集有 42 题与训练题相同，训练集内部有 482 组重复（附录~\ref{app:info}）。已有的运行没有重跑，报告时以 458 道干净的验证题为准。
+\end{itemize}
+
+\subsection{训练与评测超参数}
+
+表~\ref{tab:hparams} 取自 \texttt{code/run\_exp.sh} 和分配器的默认配置。学习率、批量及训练步数的例外见主表和附录~\ref{app:stage4}；G6 未运行。
+
+\begin{table}[H]
+  \caption{默认超参数；变更配置见各组说明。}
+  \label{tab:hparams}
+  \centering
+  \small
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    项目 & 取值 & 项目 & 取值 \\
+    \midrule
+    基座模型 & Qwen2.5-Math-1.5B & 学习率 & $1\times 10^{-6}$；或余弦 $5\times10^{-6}\to5\times10^{-7}$ \\
+    每批题数 $B$ & 128 & 每题回答数 $G$ & 8（每步 1,024 条） \\
+    最大提示长度 & 1,024 & 最大回答长度 & 3,072 \\
+    生成温度 & 1.0 & 裁剪范围 & $[0.8, 1.28]$ \\
+    KL 项、熵系数 & 无、0 & 损失聚合 & token-mean \\
+    每步更新次数 & 1（mini-batch = 整批） & 训练步数 & 200（约 2.4 个 epoch） \\
+    验证 & 每 20 步，贪心解码 & 每次运行 GPU 数 & 2 \\
+    试采数 $g_0$ & 4 & 每题上限 $n_{\max}$ & 16 \\
+    后验折扣 $\gamma$ & 0.5 & 先验（G0--G6） & Beta(0.81, 5.29) \\
+    随机种子 & 0、1、2 & 先验（G7--G11） & Beta(0.5, 0.5) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{指标}
+
+\begin{itemize}
+  \item 主指标：预定终点模型（主要为第 200 步，D3、D4 为第 400 步）在验证集上每题 32 次采样（温度 1.0）的平均准确率 avg@32，以 458 道干净题为准，组间差逐题配对。前两轮用的贪心验证准确率（相当于 Pass@1）只作次要指标。
+  \item 测试指标：pass@1；AIME 类小数据集另报 16 次采样的平均准确率和 pass@16。HORA 的摘要报告 Pass@1 与 GRPO 相当、Pass@K 有提升，所以本组也报告 Pass@K，而不是只看 Pass@1。
+  \item 机制指标：零优势组比例；各难度桶（按 $\hat{p}$ 分组，以及 MATH Level 3/4/5）在梯度中的份额；训练集中至少获得过一次非零梯度的题目比例（覆盖率）；训练熵。
+\end{itemize}
+
+\subsection{公平性约束}
+
+\begin{itemize}
+  \item 主要比较固定 200 步终点，同时报告累计生成 token；G1 过采样的额外生成量计入预算。400 步对照与大批量的生成量接近但未完全对齐，不把固定步数比较当作严格等预算比较。
+  \item 每组 3 个随机种子，保留崩溃运行。主结果报告均值及配对差的题目标准误；逐种子分数和种子离散度另列，不能用题目标准误替代跨种子不确定性。历史贪心表中的误差条为种子标准差。
+  \item 评测脚本、解码参数和奖励函数在所有组之间固定；不在测试集上调参。
+  \item 奖励函数是 verl 的 \texttt{math\_dapo} 字符串匹配（归一化后比较）。原计划判错后再用 \texttt{math\_verify} 做符号等价判断，但 verl 0.9.1 的旧版入口不读取顶层的 \texttt{custom\_reward\_function} 配置，这一兜底在所有运行中都没有生效（附录~\ref{app:lr}）。各组用的是同一个判分函数，组间比较不受影响；正文的验证准确率都是这个严格口径。
+\end{itemize}
+
+\subsection{实现与复现}
+
+代码基于 verl 0.9.1 的旧版训练器（RayPPOTrainer）。改动集中在两处：生成循环中插入试采、后验更新和分配；损失聚合处增加 \corr{} 和 \rw{} 两种模式。其余超参数与 GRPO 基线完全一致，自主改动单独记录在代码目录的 \texttt{README.md} 中。运行一组实验的命令为：
+
+\begin{quote}
+\small\texttt{GROUP=G11 SEED=0 GPUS=0,1 STEPS=200 bash run\_exp.sh}
+\end{quote}
+
+每次运行在各自的目录（如 \texttt{exps/G2\_s0/}）下保存命令、\texttt{train.log} 和 checkpoint。训练日志汇总脚本为 \texttt{scripts/analyze\_h1.py}。余弦调度加 \texttt{LR=5e-6 SCHED=cos}，批量 256 加 \texttt{BSZ=256}。固定模型诊断用 \texttt{scripts/diag\_eval.py}，两种判分的重算用 \texttt{scripts/diag\_rescore.py}，正文表格的数值由 \texttt{research/scripts/eval\_1110/compare\_predictions.py} 给出。
+
+\section{已完成工作与工程问题}
+\label{app:engineering}
+
+\begin{table}[H]
+  \caption{截至 11 月 12 日的已完成工作。}
+  \label{tab:done}
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.72\linewidth}@{}}
+    \toprule
+    工作 & 结果 \\
+    \midrule
+    训练环境 & uv 虚拟环境，按 verl 0.9.1 官方锁定版本安装 torch 2.11、vLLM 0.24、transformers 5.9；为 RTX PRO 5000（Blackwell，sm\_120）从源码编译 flash-attn 2.8.3 \\
+    数据 & 训练集 10,662 题、验证集 500 题、四个测试集；去污染剔除 14 题 \\
+    奖励函数 & 写了 \texttt{math\_dapo} 加 \texttt{math\_verify} 符号等价兜底，单独测试通过；训练时配置未生效，实际只用了 \texttt{math\_dapo}（附录~\ref{app:lr}） \\
+    基座模型通过率 & 每个来源 500 题 $\times$ 8 次采样，结果见图~\ref{fig:zero} \\
+    基线冒烟（无 flash-attn） & 2 卡，每步约 455 秒，其中模型更新占 307 秒 \\
+    基线冒烟（flash-attn + 去 padding） & 2 卡，5 步均跑完，每步 117--133 秒（生成 43--53 秒、log-prob 17--19 秒、更新 57--60 秒），约 130 万 token/步；奖励均值从 $-0.81$ 升至 $-0.77$ \\
+    分配与权重控制代码 & 经验贝叶斯先验 Beta(0.81, 5.29)、三种分配规则、三种权重控制；第一轮 13 个单元测试通过，G1--G5 冒烟通过 \\
+    H1 正式实验 & G0、G2、G3、G4 各 3 个种子，每次 200 步、约 5.6 小时；12 次全部完成 \\
+    第二轮正式实验 & G1、G7、G8、G9、G10 各 3 个种子，每次 200 步、约 5.3--8.1 小时；15 次全部完成 \\
+    学习率实验与余弦调度 & 恒定 $3\times10^{-6}$、$5\times10^{-6}$ 共 7 次；余弦调度下 G0、G1、G10 各 3 个种子 \\
+    第三阶段 & G11、批量 256 的 G0（两种学习率）各 3 个种子，共 9 次；81 个模型的固定模型诊断 \\
+    信息最优分配 & \texttt{alloc/rules.py} 中的 \texttt{fisher\_allocation}，\texttt{run\_exp.sh} 中的 G11；26 个单元测试通过 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{搭建中的问题。} verl 0.9.1 的新版入口依赖 TransferQueue，需设置 \texttt{trainer.use\_v1=False} 使用旧版训练器；运行目录下名为 \texttt{dl.py} 的脚本会被 Ray worker 当作 \texttt{dl} 模块导入执行；最新版 vLLM 0.32 与 verl 0.9.1 在共享词嵌入的权重同步上不兼容。
+
+\textbf{权重同步 socket 冲突。} 第一轮实验中 G2\_s0 和 G3\_s0 在第 160 步左右同一秒崩溃，原因是并行的实验共用了同一个权重同步 socket。verl 用 Ray 的 job id 给 socket 命名，而每个实验各自启动的本地 Ray 集群，第一个 job id 都是 01000000。两个实验同时同步权重时，一方的 vLLM 会收到另一方的消息。修复方式是给每次运行设置唯一的 socket 标识（\texttt{scripts/patch\_verl.py}）。修复后 H1 的 12 次运行全部跑完。修复前跑完的 G0\_s0 和 G4\_s0 不能完全排除串扰，因此已归档并重跑，表~\ref{tab:h1} 用的是重跑结果。
+
+\textbf{第二轮的中断。} 11 月 5 日 19:12:55，G9\_s0（第 113 步）和 G10\_s0（第 122 步）的 vLLM engine core 在同一秒退出；19:23:31 的 G7\_s1、G8\_s1（约第 3 步）和 19:25 的 G9\_s1、G10\_s1（引擎初始化中）也是如此。原因不在实验本身：同一服务器上的另一个任务在清理自己的 vLLM 服务时，执行了 \texttt{pkill -9 -f \detokenize{VLLM::EngineCore}}，这条命令按进程名匹配，连带杀掉了本组 GPU 0--3 上的引擎。三次命令的时间都与退出时间吻合，SIGKILL 也解释了日志里为什么没有报错堆栈；系统 OOM 和 GPU 错误均已排除。这 6 次运行已归档，不用于任何结论。11 月 6 日至 7 日已全部从头重跑，表~\ref{tab:r2} 用的是重跑结果。
+
+\section{前两轮实验：贪心指标下的结果}
+\label{app:greedy}
+
+本节是 11 月 7 日中期说明里的实验结果，原样保留。这两轮用的是训练日志里的贪心验证准确率（全部 500 题），学习率为 $1\times10^{-6}$。按这个指标各组分不出高低；正文第~\ref{sec:results}~节换用 avg@32 后，同样的 checkpoint 上可以分辨出约 0.5 个点的差异。本节中“分配没有产生差别”“拉不开准确率”等说法都指贪心指标，其中关于零优势组和离线模拟的分析仍然成立。
+
+\subsection{第一轮：按 $p(1-p)$ 分配}
+\label{sec:h1}
+
+截至 11 月 5 日，H1 的四组各 3 个种子都已跑完 200 步。四组验证集准确率的均值都在 38\%--39\%，组间差别没有超出种子间波动（表~\ref{tab:h1}、图~\ref{fig:curves}）。这 12 次运行都在修复附录~\ref{app:engineering} 的权重同步问题之后进行。
+
+\begin{table}[t]
+  \caption{第一轮结果（比例单位为 \%）。准确率是最后 3 次评测（第 160、180、200 步）的平均，四组使用相同的种子 0、1、2，$\pm$ 后为 3 个种子的样本标准差；全错组、全对组、零优势组、每题条数和耗时（生成 / 每步）是最后 40 步的平均，token 为累计生成量。这些列和覆盖率都是 3 个种子的平均。}
+  \label{tab:h1}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{2.4pt}
+  \begin{tabular}{@{}lccccccccccc@{}}
+    \toprule
+    组 & 种子 0 & 种子 1 & 种子 2 & 均值 & 全错组 & 全对组 & 零优势组 & 覆盖率 & 条数 & token（亿） & 耗时（秒） \\
+    \midrule
+    G0 GRPO & 37.9 & 38.9 & 38.1 & 38.3 $\pm$ 0.5 & 36.1 & 13.4 & 49.5 & 67.4 & 8 & 1.80 & 34 / 93 \\
+    G2 分配 & 38.3 & 39.5 & 38.0 & 38.6 $\pm$ 0.8 & 38.8 & 12.2 & 51.0 & 64.8 & 5--11 & 1.70 & 40 / 97 \\
+    G3 分配-校正 & 38.3 & 38.5 & 38.6 & 38.5 $\pm$ 0.2 & 38.7 & 12.0 & 50.7 & 64.8 & 5--11 & 1.71 & 40 / 97 \\
+    G4 只重加权 & 38.3 & 37.7 & 37.8 & 38.0 $\pm$ 0.3 & 36.1 & 13.7 & 49.8 & 67.5 & 8 & 1.80 & 34 / 94 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.62\linewidth]{figures/h1_val_curves.png}
+  \caption{四组的验证集准确率，每组 3 个种子平均。第 20 步前的快速上升在所有组里都一样；第 80 步以后上升变慢，但到第 200 步仍未走平，200 步内组间差距一直小于单次评测的标准误。pro5k 训练日志，2026-11-05，修复后的 12 次运行，验证集 500 题。}
+  \label{fig:curves}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{准确率：} 最高和最低的组平均相差 0.6 个点，而 G2 自身三个种子相差 1.5 个点。同种子配对时，G2 $-$ G0 为 $+0.3$、$+0.7$、$-0.1$ 个点，方向也不一致。验证集只有 500 题，单次评测的标准误约 2 个点。
+  \item \textbf{恢复比例 $\rho$：} 分母 G2 $-$ G0 只有 $+0.29$ 个点，分子 G4 $-$ G0 是 $-0.36$ 个点，算出的比值约 $-1.2$，没有解释意义。分母和噪声同量级时，$\rho$ 不能用来判断 H1。
+  \item \textbf{零优势组：} 分配没有减少零优势组（49.5\% 到 51.0\%），反而把全错组从 36.1\% 推高到 38.8\%。
+\end{itemize}
+
+\subsection{为什么分配没有产生差别}
+\label{sec:why}
+
+按 $p(1-p)$ 分配把补采给了本来就不缺信号的题，所以既减不了零优势组，处理强度也很弱。一道题 $n$ 条回答全部相同的概率为：
+\begin{equation}
+  P_0(p,n) = (1-p)^n + p^n.
+\end{equation}
+正确率 $p=0.5$ 的题采 8 条，全部相同的概率只有 0.8\%，再补采几乎不增加有效组。$p=0.05$ 的题采 8 条，全错的概率是 66\%，采到 16 条仍有 44\%。$p(1-p)$ 恰好在 $p=0.5$ 处最大、在 $p$ 接近 0 处最小，于是从最需要样本的题上拿走样本，全错组因此增加。Neyman 规则按 $\sqrt{p(1-p)}$ 分配，方向相同，只是更温和。
+
+为了估计各规则的上限，本组写了一个离线模拟（\texttt{scripts/headroom\_sim.py}）。模拟不涉及模型：题目正确率服从由 G0 前 2 个种子后期的全错、全对比例和平均准确率拟合的 Beta(0.29, 0.48)，每题有一次历史观测，再按各规则走一步，平均每题 8 条，每种规则重复 300 次。这个模拟只用 G0 拟合，却复现了 G2 的实测值：每题条数 5--11（实测 5--11），全错组 37.9\%（实测 38.8\%），全对组 12.8\%（实测 12.2\%），零优势组 50.7\%（实测 51.0\%）。因此可以用它比较尚未实际运行的规则（附录~\ref{app:round2} 表~\ref{tab:sim}）。命中效用指补采后这道题从全对或全错变成有效组的概率，思路与 HORA、Knapsack RL 相同。
+
+\begin{itemize}
+  \item \textbf{方差类规则没有减少零优势组的能力：} G2 和 G5 都不低于均匀采样。这解释了第~\ref{sec:h1}~节的结果，也说明 G5 大概率与 G2 一样没有可见差别。
+  \item \textbf{只改每题条数的上限不高：} 即使知道每道题的真实 $p$，零优势组也只能从 50\% 降到 40\%。后期的正确率分布集中在两端，大量 $p\approx 0$ 的题多采十几条也答不对。
+  \item \textbf{选题比分配更直接，但有风险：} 从 2 倍候选中选题，全错组几乎消失，零优势组降到 31\%。候选增加到 4 倍时，全对组升到 53\%，总量反而更高，原因是先验固定在均值 0.13，把已经全对的题误判成中等难度。换成 Jeffreys 先验 Beta(0.5, 0.5) 后，2 倍和 4 倍候选的零优势组分别降到 21\% 和 9\%，所以第二轮改用 Jeffreys 先验。
+\end{itemize}
+
+模拟有两个局限：它假设题目的 $p$ 在两次访问之间不变，也不反映对模型更新的影响。减少零优势组不等于提高准确率，这要靠真实训练验证。
+
+\subsection{第二轮：减少零优势组的规则}
+\label{sec:round2}
+
+第二轮换用能减少零优势组的规则，五组各 3 个种子都已跑完 200 步（表~\ref{tab:r2}）。G7、G8、G9 用命中效用规则重复 \impl、\corr、\rw{} 三种权重控制，G10 用历史后验从 2 倍候选中选题，每题 8 条。G7--G10 用 Jeffreys 先验，G0 和 G1 的采样不依赖先验。
+
+\begin{table}[t]
+  \caption{第二轮结果（比例单位为 \%），口径与表~\ref{tab:h1} 相同，G0 重列作对照。G1 的全错组、全对组、零优势组和覆盖率统计过滤前生成的全部题组；最后 40 步平均每步抽 2.5 批题，进入更新的 128 题全是有效组。}
+  \label{tab:r2}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{2.8pt}
+  \begin{tabular}{@{}lcccccccccc@{}}
+    \toprule
+    组 & 种子 0 & 种子 1 & 种子 2 & 均值 & 全错组 & 全对组 & 零优势组 & 覆盖率 & token（亿） & 耗时（秒） \\
+    \midrule
+    G0 GRPO & 37.9 & 38.9 & 38.1 & 38.3 $\pm$ 0.5 & 36.1 & 13.4 & 49.5 & 67.4 & 1.80 & 34 / 93 \\
+    G1 DAPO-DS & 38.9 & 38.3 & 39.6 & 38.9 $\pm$ 0.7 & 35.3 & 14.5 & 49.9 & 76.4 & 4.15 & 84 / 144 \\
+    G7 命中效用 & 38.9 & 38.0 & 37.5 & 38.1 $\pm$ 0.7 & 33.7 & 9.1 & 42.8 & 68.9 & 1.82 & 41 / 98 \\
+    G8 命中效用-校正 & 38.6 & 37.3 & 37.6 & 37.9 $\pm$ 0.7 & 33.9 & 8.6 & 42.5 & 68.6 & 1.82 & 41 / 99 \\
+    G9 只重加权 & 38.7 & 38.3 & 37.8 & 38.3 $\pm$ 0.4 & 36.7 & 12.7 & 49.4 & 67.5 & 1.81 & 34 / 94 \\
+    G10 选题 & 38.0 & 38.6 & 40.5 & 39.0 $\pm$ 1.3 & 8.2 & 21.4 & 29.6 & 52.2 & 1.66 & 31 / 85 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{准确率：} 各组仍分不出高低。均值最高的 G10 比 G0 高 0.7 个点，但同种子配对为 $+0.1$、$-0.3$、$+2.3$，40.5\% 只出现在种子 2；G1 配对为 $+0.9$、$-0.6$、$+1.5$。两组配对 $t$ 值都小于 1。
+  \item \textbf{零优势组：} 命中效用降低约 7 个点（模拟预测 44.5\%，实测 42.8\%），选题降低约 20 个点，动态采样在进入更新的批次里完全去掉了零优势组。这些变化在 3 个种子上都稳定，但没有转化为可分辨的准确率提升。
+  \item \textbf{H1 拆分：} G9 $-$ G0 为 $-0.07$ 个点，G7 $-$ G0 为 $-0.18$ 个点，$\rho$ 约 0.4，分母仍远小于噪声，不能判断 H1。G8 与 G7 也分不开，平均差 $-0.3$ 个点。
+  \item \textbf{选题的代价：} G10 的全错组从 36.1\% 降到 8.2\%，全对组却从 13.4\% 升到 21.4\%，覆盖率从 67.4\% 降到 52.2\%，说明批次偏向了较容易、已学过的题。模拟预测的零优势组是 21.2\%，低估了全对组（8.0\%）。
+  \item \textbf{生成量：} G10 少生成约 8\% 的 token，回答也更短。在 1.5 亿 token 处，G0、G10、G1 三个种子的平均分别是 38.2\%、39.0\%、36.3\%。G1 的最终 token 是 G0 的 2.3 倍，每步也慢约 55\%。
+\end{itemize}
+
+
+\subsection{为什么这些规则拉不开准确率}
+\label{sec:noise}
+
+两轮负结果有共同的原因，完整推导见附录~\ref{app:theory}。
+
+\textbf{动态采样在期望上只是缩放。} 一组回答的梯度之和为 $\sqrt{k(n-k)}\,(\bar s_{\text{对}}-\bar s_{\text{错}})$，全对或全错时自然为 0，零优势组本来没有抽到信号。过滤后题的分布多乘一个 $\pi(p)=1-p^n-(1-p)^n$，条件期望又除以同一个 $\pi(p)$，两者抵消，得到 $\mathbb{E}[\hat g_{\text{DS}}]=\mathbb{E}[\hat g_{\text{GRPO}}]/Z$。Adam 又基本抵消常数 $1/Z$，动态采样的实际作用只剩减小噪声。
+
+\textbf{梯度以噪声为主。} 噪声主导时，还原 token-mean 分母后的梯度平方范数应正比于有效组数 $N$。G0、G10、G1 的 $N$ 为 65、90、128，$(\|g\|T)^2/N$ 分别为 $1.59$、$1.52$、$1.57\times 10^7$，几乎不变。拟合得到信号只占平方范数的 0.5\%（95\% 区间上限 2.3\%）。权重空间给出独立验证：信号累积 200 步后，预测不同种子权重变化量的余弦约为 0.49，实测 0.51；G0、G1、G10 共同分量之间的余弦都超过 0.99，说明这些规则走的是同一个方向，差别只在速度。
+
+\textbf{学习速度约正比于 $\alpha\sqrt{N}$。} 噪声主导时，Adam 沿信号方向的速度约为 $\alpha\sqrt{N}\,\mu/\sigma$。G1 的训练准确率确实是 G0 的加速版：时间伸缩倍数为 1.21，上限预测是 1.40，G0 种子之间只有 0.94--1.06。
+
+\textbf{预期效应低于检测下限。} 27 次运行合并后，第 100--200 步准确率仍以每步 0.014 个点上升，由此得到 G1、G10、G7 的增益上限约 $+1.2$、$+0.5$、$+0.2$ 个点，实测为 $+0.6$、$+0.7$、$-0.2$。种子标准差合并后是 0.70，组间 $F(8,18)=1.01$，3 对 3 的最小可检测差异是 2.1 个点。所以负结果只说明效应在此设置下测不出来，不说明规则无效。
+
+\section{第二轮实验}
+\label{app:round2}
+
+第二轮的目标是换一个真正改变了学习信号的规则，再做一次 H1 的拆分，因为 $p(1-p)$ 的处理强度太弱，对它做拆分得不到结论。G7--G10 的代码通过了 22 个测试和 3 步冒烟。结果见第~\ref{sec:round2}~节，中断与重跑见附录~\ref{app:engineering}，第二轮规则的离线模拟见表~\ref{tab:sim}。
+
+\begin{table}[H]
+  \caption{离线模拟：各规则走一步后的零优势组比例。}
+  \label{tab:sim}
+  \centering
+  \small
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    规则 & 全错组 & 全对组 & 零优势组 & 每题条数 \\
+    \midrule
+    均匀采样（G0） & 35.6\% & 14.2\% & 49.9\% & 8 \\
+    试采 + $p(1-p)$（G2） & 37.9\% & 12.8\% & 50.7\% & 5--11 \\
+    试采 + Neyman（G5） & 37.0\% & 12.9\% & 49.9\% & 6--9 \\
+    试采 + 命中效用，上限 16 & 32.9\% & 13.4\% & 46.3\% & 4--13 \\
+    已知真实 $p$ + 命中效用，上限 32 & 30.2\% & 9.9\% & 40.1\% & 4--21 \\
+    从 2 倍候选中选题 + 均匀采样 & 3.1\% & 28.3\% & 31.4\% & 8 \\
+    从 4 倍候选中选题 + 均匀采样 & 0.0\% & 52.6\% & 52.6\% & 8 \\
+    试采 + 命中效用，Jeffreys 先验（G7） & 32.6\% & 11.9\% & 44.5\% & 4--13 \\
+    从 2 倍候选中选题，Jeffreys 先验（G10） & 13.2\% & 8.0\% & 21.2\% & 8 \\
+    从 4 倍候选中选题，Jeffreys 先验 & 5.4\% & 3.8\% & 9.2\% & 8 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \caption{第二轮实验的内容与状态。}
+  \label{tab:round2}
+  \centering
+  \small
+  \begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.3\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}@{}}
+    \toprule
+    组 & 内容 & 检验的问题 & 状态 \\
+    \midrule
+    G7 & 试采 + 命中效用，\impl & 零优势组减少后，准确率是否提高 & 已完成 \\
+    G8 & 同 G7，\corr & H1：只保留采样变化的效果 & 已完成 \\
+    G9 & 每题 8 条，权重取自命中效用规则 & H1：只保留权重变化的效果 & 已完成 \\
+    G10 & 用历史后验从 2 倍候选中选题，每题 8 条 & 选题是否优于分配 & 已完成 \\
+    G1 & DAPO 动态采样，每步最多抽 3 批题 & 最接近的已有方法，生成量计入预算 & 已完成 \\
+    G5、G6 & 原计划的 Neyman 与 Dr.GRPO 交叉 & H2、H3 & 未运行，预期效应低于 3\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+上表前五组各 3 个种子共 15 次。实测单次耗时：G1 约 8.1 小时，G7、G8 约 6.1 小时，G9 约 5.7 小时，G10 约 5.3 小时。四个测试集（MATH500、AIME24、AIME25、AMC23）尚未评测。
+
+\section{方法补充与数学分析}
+\label{app:theory}
+
+\subsection{Neyman 分配（H2，未运行）}
+
+Neyman 最优分配来自分层抽样：总样本量固定时，让每层的样本数与“该层权重 $\times$ 该层标准差”成正比，可以使总体估计的方差最小。把每道题看作一层，在总采样数 $N$ 固定的约束下最小化整批梯度估计的方差：
+\begin{equation}
+  \min_{n_q}\ \sum_{q}\frac{w_q^2\sigma_q^2}{n_q}\quad\text{s.t.}\ \sum_{q}n_q = N \quad\Longrightarrow\quad n_q = N\cdot\frac{w_q\sigma_q}{\sum_k w_k\sigma_k}.
+\end{equation}
+与按 $p(1-p)$ 分配相比，这个规则把两件事分开了：权重 $w_q$ 由估计器或设计者明确指定，采样数只负责降低方差。实际计算时用 $\hat{\sigma}_q$ 代替 $\sigma_q$，并加两个约束：$n_q$ 不少于试采数 $g_0$，不多于上限 $n_{\max}$。$\hat{\sigma}_q$ 是奖励的标准差，只是梯度标准差的代理量，这个代理是否足够好，原计划由 H2 的实验检验。按附录~\ref{app:info} 的模拟，Neyman 分配的信息量只比均匀采样多 6\%，对应的准确率变化低于检测下限，所以没有运行。
+
+\subsection{分配框架与权重控制的实现}
+
+\begin{algorithm}[H]
+  \caption{统一的分配框架}
+  \label{alg:framework}
+  \small
+  \begin{algorithmic}[1]
+    \For{每一步}
+      \State 取 $B$ 道题；每题先生成 $g_0 = 4$ 条回答（试采）
+      \State 更新 Beta 后验，得到 $\hat{p}_q$ 和 $\hat{\sigma}_q = \sqrt{\hat{p}_q(1-\hat{p}_q)}$
+      \State $n_q \gets \textsc{Allocate}(R, \hat{p}, \hat{\sigma}, \text{剩余预算})$ \Comment{$R \in \{$uniform, DS, $p(1-p)$, Neyman, hit, fisher$\}$}
+      \State 补采到 $n_q$ 条，计算组内优势 $\hat{A}_{q,i}$ \Comment{GRPO 或 Dr.GRPO}
+      \State $L \gets \textsc{Aggregate}(C, \ell, n_q)$ \Comment{$C \in \{$\impl, \corr, \rw$\}$}
+      \State $\theta \gets \theta - \eta\nabla L$
+    \EndFor
+  \end{algorithmic}
+\end{algorithm}
+
+
+实现上，三种方式都通过逐样本缩放优势完成。verl 的裁剪损失（含 dual-clip）对优势的正数缩放是齐次的，即 $\min(wx, wy) = w\min(x, y)$，所以把某条回答的优势乘以 $s$，等价于把它的损失乘以 $s$。为了让公式中的 $T$ 恰好是整批 token 数，所有组都设置每步只做一次更新。
+
+\subsection{第一轮的其他观测}
+
+\begin{itemize}
+  \item \textbf{生成量和时间：} G2、G3 比 G0 少生成约 5\% 的 token，但生成阶段反而慢约 19\%，因为试采和补采分两轮进行，批处理效率下降。按墙钟时间算，分配没有节省。
+  \item \textbf{按 token 对齐：} 在 1.5 亿 token 处（线性插值），G0 三个种子是 37.3\%、39.3\%、37.9\%，G2 是 37.8\%、38.9\%、38.1\%，同样分不出高低。
+\end{itemize}
+
+\subsection{一道题的期望梯度}
+
+设题 $q$ 的正确率为 $p$，$s=\nabla\log\pi(o\mid q)$。由 $\mathbb{E}[s]=0$ 可得
+\begin{equation}
+  \nabla p = p(1-p)\,u_q,\qquad u_q=\mathbb{E}[s\mid\text{对}]-\mathbb{E}[s\mid\text{错}].
+\end{equation}
+奖励取 $\pm1$，$n$ 条回答中 $k$ 条答对时（忽略长度差异），组内优势加权梯度之和为 $\sqrt{k(n-k)}\,(\bar s_{\text{对}}-\bar s_{\text{错}})$。取期望得 $n\,h(p,n)\,u_q$，其中 $h(p,n)=\mathbb{E}_k[\sqrt{k(n-k)}]/n\approx\sqrt{p(1-p)}$（表~\ref{tab:hpn}）。$k=0$ 或 $k=n$ 的情况已经包含在 $h$ 里。增加采样数只在 $p$ 很小时明显提高 $h$，例如 $p=0.05$ 时从 0.117 升到 0.155。
+
+\begin{table}[H]
+  \caption{组梯度系数 $h(p,n)$ 和 $n=8$ 时一组有信号的概率。}
+  \label{tab:hpn}
+  \centering
+  \small
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    $p$ & 0.02 & 0.05 & 0.10 & 0.20 & 0.50 \\
+    \midrule
+    $h(p,8)$ & 0.050 & 0.117 & 0.209 & 0.337 & 0.464 \\
+    $h(p,16)$ & 0.071 & 0.155 & 0.256 & 0.375 & 0.484 \\
+    $\pi(p)$，$n=8$ & 0.149 & 0.337 & 0.570 & 0.832 & 0.992 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{动态采样与缩放}
+
+记 $\pi(p)=1-p^n-(1-p)^n$。动态采样保留非零组后，题的分布正比于 $\mu(q)\pi(p_q)$，保留组的条件期望梯度是 $n\,h(p_q,n)\,u_q/\pi(p_q)$。两者相乘后 $\pi$ 消去：
+\begin{equation}
+  \mathbb{E}[\hat g_{\text{DS}}]=\frac{1}{Z}\,\mathbb{E}_{q\sim\mu}\big[n\,h(p_q,n)\,u_q\big]=\frac{1}{Z}\,\mathbb{E}[\hat g_{\text{GRPO}}],\qquad Z=\mathbb{E}_\mu[\pi(p_q)].
+\end{equation}
+这里把 token-mean 的分母视为常数，所以等式精确到回答长度的差异。选题和分配不同，它们把 $\mu$ 换成另一个分布，确实改变期望方向。
+
+\subsection{噪声主导下的学习速度}
+
+设各组梯度独立，则 $\|\sum_{i\le N}x_i\|^2\approx aN+bN^2$，$a$ 对应噪声，$b$ 对应信号。用 $\|g\|\cdot T$ 还原分母，取 G0、G10、G1 第 100--200 步拟合，$N=65$ 时信号占比 0.5\%，按运行 bootstrap 的 95\% 区间为 $[-1.2\%, 2.3\%]$；G0 运行内部 $\log\|g\|T$ 对 $\log N$ 的弹性是 0.52（纯噪声为 0.5，纯信号为 1）。
+
+每个坐标上，批梯度的均值为 $\mu_i$，噪声标准差为 $\sigma_i/\sqrt N$。信噪比很低时 $\sqrt{v_i}\approx\sigma_i/\sqrt N$，于是
+\begin{equation}
+  \Delta\theta_i\approx\alpha\sqrt N\,\frac{\mu_i}{\sigma_i}+\text{零均值噪声}.
+\end{equation}
+这是近似结果，假设信号方向不变且远离稳定边界。它给出三个杠杆：学习率乘以 $c$，速度乘以 $c$，不增加 token；每批拆成 $K$ 次更新，速度乘以 $\sqrt K$，但脱离严格 on-policy；有效组数乘以 $r$，速度乘以 $\sqrt r$。
+
+\begin{table}[H]
+  \caption{学习速度和增益。$\lambda$ 由 $\text{acc}_g(t)\approx\text{acc}_{\text{G0}}(\lambda t)$ 拟合，只有题分布与 G0 相同的组才能用训练准确率比较。预测增益 $=0.0143\times200\times(\sqrt r-1)$，$r$ 是有效组数之比，是速度部分的上限估计。组差的标准误为 0.57。}
+  \label{tab:speed}
+  \centering
+  \small
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    组 & 有效组比 $r$ & 拟合 $\lambda$ & 预测增益 & 实测增益 \\
+    \midrule
+    G1 & 1.96 & 1.21（种子配对 1.14--1.30） & $+1.15$ & $+0.60$ \\
+    G10 & 1.38 & 不可比 & $+0.50$ & $+0.71$ \\
+    G7 & 1.13 & 不可比 & $+0.18$ & $-0.18$ \\
+    G8 & 1.13 & 不可比 & $+0.18$ & $-0.47$ \\
+    G9 & 1.01 & 0.91 & $+0.01$ & $-0.07$ \\
+    G4 & 1.00 & 1.00 & 约 0 & $-0.36$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{权重空间的验证}
+
+记 $\Delta\theta=\theta_{200}-\theta_0$（fp32，共 15.4 亿参数，每个坐标的均方根约 $2\times10^{-5}$，全程上限是 $2\times10^{-4}$）。把 $\Delta\theta$ 写成同组共享的 $s_g$ 加上种子噪声，同组不同种子的内积估计 $\|s_g\|^2$，不同组的内积估计 $s_g\cdot s_{g'}$。这一估计不依赖第 4.5 节的梯度拟合。
+
+设单步信号占比为 $\rho^2$，信号随步数线性累积、噪声按平方根累积，则 $\|s\|^2/\|\text{噪声}\|^2\approx T\rho^2$，同组种子间余弦约为 $T\rho^2/(1+T\rho^2)$。取 $\rho^2=0.49\%$、$T=200$，预测 0.49，实测 0.51（表~\ref{tab:delta}）。反过来由 0.51 推出 $\rho^2\approx0.53\%$。这个吻合只是量级上的：Adam 的预条件会改变各坐标的比例，梯度拟合的区间也较宽。
+
+\begin{table}[H]
+  \caption{权重变化量的分解，每组 3 个种子。速度比是 $\|s_g\|/\|s_{\text{G0}}\|$，方向余弦是 $s_g$ 与 $s_{\text{G0}}$ 的余弦。}
+  \label{tab:delta}
+  \centering
+  \small
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    组 & 同组种子余弦 & 信号与噪声的平方比 & 速度比 & 方向余弦 \\
+    \midrule
+    G0 & 0.513 & 1.05 & 1 & 1 \\
+    G1 & 0.587 & 1.42 & 1.14 & 0.994 \\
+    G10 & 0.521 & 1.09 & 1.08 & 0.996 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+G1 与 G0 的方向余弦是 0.994，符合动态采样不改变期望方向的结论。更值得注意的是 G10：选题在理论上可以改变方向，实际余弦也有 0.996。这说明这个阶段的学习主要沿一个与具体题目关系不大的共享方向，调整题的分布和采样数只改变速度。G1 的速度比 1.14 与时间伸缩的 1.21 接近，都低于 $\sqrt{1.96}=1.40$。
+
+\subsection{检测下限}
+
+27 次运行的种子标准差合并后是 0.70，种子均值分别为 38.44、38.36、38.40，配对几乎不提高功效。3 对 3 的最小可检测差异是 2.1 个点，检测 1 个点大约要每组 8 个种子，0.5 个点约 30 个。
+
+事后看，把指标换成第 20--200 步全部评测的平均，种子标准差降到 0.29，G1 和 G10 比 G0 高 0.52 和 0.53 个点（约 2.2 倍标准误）。这个指标是看过数据后选的，多组比较也没有校正，只作线索。
+
+\subsection{尚未回答的问题}
+
+27 次运行的合并曲线在第 0、20、$\dots$、200 步为 25.9、32.0、33.8、36.0、37.0、37.3、37.4、37.7、38.2、38.4、38.6。把时间放大 4 倍，对数外推是 42.9，幂律是 40.8，指数是 38.5。现有数据分不开速度瓶颈和上限瓶颈。附录~\ref{app:lr} 的学习率实验部分回答了这个问题：时间确实可以放大，但增益主要体现在采样准确率上。
+
+VIP~\cite{nguyen2026vip} 的摘要称按梯度方差分配有效，与本组第一轮结果不同，差异是否来自模型、数据或预算上限，需要阅读原文。
+
+\textbf{11 月 12 日补充。} 余弦调度的多种子结果修正了上面的判断：学习率调好后，每步信号量翻倍仍然带来 1.3 个点（正文第~\ref{sec:ds}~节），所以“速度”在调好学习率后仍然有用。11 月 14 日完成的两组 400 步对照揭示稳定性影响，见附录~\ref{app:stage4}；实际生成 token 接近但未完全相等。
+
+\section{信息量分析的推导与第三阶段结果}
+\label{app:info}
+
+\subsection{推导}
+
+\textbf{组梯度的信号和噪声。} 奖励取 $\pm1$，$n$ 条回答中 $k$ 条答对时，组内均值为 $(2k-n)/n$，标准差为 $2\sqrt{k(n-k)}/n$，答对和答错的回答的优势分别是 $\sqrt{(n-k)/k}$ 和 $-\sqrt{k/(n-k)}$，所以组梯度是 $\sqrt{k(n-k)}\,(\bar s_{\text{对}}-\bar s_{\text{错}})$。给定 $k$ 时两类回答的均值相互独立，$\mathrm{Cov}[\bar s_{\text{对}}-\bar s_{\text{错}}]=\Sigma/k+\Sigma/(n-k)$，乘以 $k(n-k)$ 得到 $n\Sigma$，即式~\eqref{eq:group}。这里假设两类回答的得分协方差相同，并忽略回答长度的差异。
+
+\textbf{动态采样。} 式~\eqref{eq:snr} 的分子和分母都只对有效组求和。动态采样保留 $B$ 个有效组，它们与从 $B/\mathbb{E}[\pi]$ 道均匀采样的题里得到的有效组同分布，所以两者的信噪比相同。动态采样按整批抽题，多出来的有效组会被丢弃，按生成量计算的效率因此更低。
+
+\textbf{重加权的上界。} 对有效组，$\big(\sum_g w_g x_g\big)^2\le\big(\sum_g w_g^2 n_g\big)\big(\sum_g x_g^2/n_g\big)$，等号在 $w_g\propto x_g/n_g$ 时成立，此时 $\mathrm{SNR}^2\propto\sum_g k_g(n_g-k_g)/n_g$。由 $\mathbb{E}[k(n-k)]=n(n-1)p(1-p)$，期望是 $\sum_q(n_q-1)p_q(1-p_q)$。均匀采样时 GRPO 与最优权重的信息量之比是 $\mathbb{E}[x^2]/\mathbb{E}[x]^2$，在基座、$1\times10^{-6}$ 后期和余弦后期三种通过率分布下都是 1.027--1.029。
+
+\textbf{分配的上界。} $p(1-p)\le 0.25$。均匀采样时 GRPO 每条回答的信息量 $(\mathbb{E}[h])^2/\mathbb{E}[\pi]$ 在三种分布下是 0.084、0.091、0.078（$h$ 的定义见附录~\ref{app:theory}），所以任何分配或选题规则最多把信息量提高到 2.7--3.2 倍，信噪比 1.65--1.8 倍。
+
+\subsection{各规则的模拟}
+
+通过率取 $1\times10^{-6}$ 后期的 Beta(0.288, 0.481)，后验用一次历史观测，每种规则模拟 400 步，其余与附录~\ref{app:round2} 的离线模拟相同（表~\ref{tab:phi}）。脚本是 \texttt{phi\_sim.py} 和 \texttt{phi\_sim2.py}，在 \texttt{research/scripts/eval\_1110/} 下。
+
+\begin{table}[H]
+  \caption{各规则的每步信噪比和每条回答的信息量，都以 G0 为 1。动态采样多生成约 2.5 倍。}
+  \label{tab:phi}
+  \centering
+  \small
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    规则 & 有效组 & 每步信噪比 & 每条回答的信息量 \\
+    \midrule
+    G0 均匀 & 50\% & 1.00 & 1.00 \\
+    均匀 + 最优权重（Dr.GRPO） & 50\% & 1.01 & 1.03 \\
+    G4 只重加权，$p(1-p)$ & 50\% & 0.99 & 0.99 \\
+    G9 只重加权，命中效用 & 50\% & 0.84 & 0.70 \\
+    G2 $p(1-p)$，\impl & 49\% & 1.08 & 1.16 \\
+    G3 $p(1-p)$，\corr & 49\% & 1.06 & 1.12 \\
+    G5 Neyman，\corr & 50\% & 1.03 & 1.06 \\
+    G7 命中效用，\impl & 55\% & 0.89 & 0.79 \\
+    G8 命中效用，\corr & 55\% & 0.84 & 0.71 \\
+    G11 信息最优 & 41\% & 1.25 & 1.56 \\
+    G10 从 2 倍候选选题 & 78\% & 1.29 & 1.66 \\
+    从 4 倍候选选题 & 91\% & 1.43 & 2.05 \\
+    G1 动态采样 & 100\% & 1.41 & 0.81 \\
+    MaxRL 式权重（$1/p$） & 50\% & 0.83 & 0.68 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+模拟高估了选题的效果：G10 实际的有效组比例是 70\%，按此估计它的信噪比在 1.18 到 1.29 之间。
+
+\subsection{信噪比到速度的换算}
+
+固定模型诊断显示，从 $1\times10^{-6}$ 到更高的学习率，每道能做对的题得到几乎相同的对数几率平移（按另外两个种子分箱，多数箱的平移在 $+0.4$ 到 $+0.8$ 之间）。把 avg@32 的差换成这个平移量，再除以平移对学习率之和的对数的斜率（$0.6\pm0.1$），得到进度之比。三种互相独立的测量给出相近的结果（表~\ref{tab:speed2}）。
+
+\begin{table}[H]
+  \caption{预测的信噪比之比与实测的进度之比，学习率 $1\times10^{-6}$。}
+  \label{tab:speed2}
+  \centering
+  \small
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    组 & 预测信噪比 & 权重空间 & 训练准确率时间伸缩 & 验证集 avg@32 换算 \\
+    \midrule
+    G1 & 1.41 & 1.14 & 1.21 & 1.16--1.22 \\
+    G10 & 1.18--1.29 & 1.08 & 不可比 & 1.10--1.14 \\
+    G11 & 1.25 & --- & 不可比 & 约 1.09 \\
+    G9 & 0.84 & --- & 0.91 & --- \\
+    G4 & 0.99 & --- & 1.00 & --- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+进度之比约为信噪比之比的 0.4--0.5 次方。学习率的指数是 1：3 倍学习率对应 3 倍进度。原因没有查清，一个可能是少数坐标上的信噪比已经大于 1，Adam 在这些坐标上的步长不再随样本数增加。
+
+\subsection{验证集里的重复题}
+
+验证集 500 题中，38 题与某道训练题逐字相同，忽略空白后是 42 题（来源标签 DAPO 23 题、MATH 19 题），其中 41 题的答案也相同。训练集内部有 482 组这样的重复，共 964 条。这次只比对了训练集和验证集，没有读测试集。表~\ref{tab:twins} 是三个子集上的 avg@32：基座模型在重复题和干净题上相近，训练后重复题高出 8 到 16 个点。
+
+\begin{table}[H]
+  \caption{全部验证题、干净题和重复题上的 avg@32（\%），每组 3 个种子。}
+  \label{tab:twins}
+  \centering
+  \small
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    模型 & 全部 500 & 干净 458 & 重复 42 \\
+    \midrule
+    基座 & 9.9 & 9.8 & 10.9 \\
+    G0，$1\times10^{-6}$ & 32.8 & 32.2 & 39.8 \\
+    G0，余弦 & 38.1 & 37.0 & 50.3 \\
+    G1，余弦 & 39.6 & 38.3 & 54.3 \\
+    G10，余弦 & 38.8 & 37.5 & 52.7 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{训练题与验证题。} 从训练集按来源各抽 250 题，走与验证集相同的诊断流程。基座、G0（$1\times10^{-6}$，种子 0）、G0（余弦，种子 0）在这 500 道训练题上的 avg@32 是 12.1\%、40.9\%、49.3\%，在验证集上是 9.9\%、32.8\%、38.6\%，训练日志里对应的采样准确率是 11.3\%、38.0\%、46.6\%。两条评测流程一致，差距来自题目。按来源和基座通过率匹配后，余弦调度下训练题比干净的验证题高 $7.5\pm1.9$ 个点。$1\times10^{-6}$ 下的轮次边界检验（第 84 步前后的训练准确率跳变为 $-0.19\pm0.54$）没有测出逐题记忆，两者的矛盾没有解释。
+
+\subsection{预测与结果的对照}
+\label{app:pred}
+
+第三阶段的实验开始前，本组把预测写进了研究计划（11 月 10 日），表~\ref{tab:pred} 是对照。
+
+
+
+不成立的那一条值得说明。本组原以为学习率调好后模型已接近这条训练路径的终点，更多的信号不再有用，依据是一次单种子对比（$-0.04\pm0.5$）。3 个种子的结果否定了这个判断：余弦调度下，每步信号量翻倍仍然带来 1.3 个点。
+
+\begin{table}[H]
+  \caption{预先写下的预测与实测。数值是 avg@32 的差，除注明外为全部 500 题；括号内是 458 道干净题。}
+  \label{tab:pred}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}@{}}
+    \toprule
+    内容 & 预测 & 实测 & 判断 \\
+    \midrule
+    $\{$G7, G8, G9$\}-\{$G2, G3$\}$ & $-0.5$ & $-0.46\pm0.13$（$-0.40\pm0.14$） & 成立 \\
+    余弦调度下 G1 $-$ G0 & 在 $\pm0.5$ 以内 & $+1.51\pm0.32$（$+1.28\pm0.33$） & 不成立 \\
+    三个种子的权重平均有无增益 & 有则受噪声限制 & $-0.24\pm0.29$ & 无增益，判据不当 \\
+    训练与验证的差距来自哪里 & 题目或评测流程 & 来自题目 & --- \\
+    批量 256 $-$ G1，$1\times10^{-6}$ & 在 $\pm0.5$ 以内 & $+0.18\pm0.18$ & 成立 \\
+    G11 $-$ G0；G11 的零优势组 & $+0.6$；59\% & $+0.45\pm0.17$；57.2\% & 成立 \\
+    批量 256 $-$ G1，余弦调度 & 在 $\pm0.5$ 以内 & $+0.05\pm0.25$ & 成立 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{其余第三阶段结果}
+
+\begin{itemize}
+  \item \textbf{权重平均。} 把余弦调度下 G0 三个种子的权重取平均，avg@32 比三个种子的均值低 $0.24\pm0.29$，没有增益。恒定 $5\times10^{-6}$ 第 200 步的平均是 38.8\%，追平两个正常种子（39.0\%、38.3\%），把退化的种子（34.4\%）拉了回来。权重平均只减少权重里的噪声，不增加信号方向上的位移，所以它不能判断更多信号是否有用；本组原先用它作判据是不恰当的。
+  \item \textbf{余弦调度第 100 步。} G1 比 G0 高 $1.65\pm0.30$，与第 200 步的 $1.51\pm0.32$ 相当。G10 在第 100 步高 $1.05\pm0.22$，3 个种子同号；到第 200 步是 $0.66\pm0.26$，只有 1 个种子明显领先。
+  \item \textbf{贪心指标的噪声。} 同一模型重复贪心解码的不一致率：基座 7.0\%，G0 6.0\%，$5\times10^{-6}$ 的模型 5.9\%--6.6\%。原因是批次组成不同带来的浮点差异。
+  \item \textbf{第四阶段进度}（截至 11 月 14 日 23:24）：G11 余弦和两组 400 步对照已完成并评分，结果见附录~\ref{app:stage4}。G0/G10 补种子的统一诊断尚未完成，测试集队列仍在等待。
+\end{itemize}
+
+\section{第四阶段：调好基线后的分配与 400 步对照}
+\label{app:stage4}
+
+本节对应 11 月 12 日预先写入研究计划的 D1--D5，数据截止北京时间 11 月 14 日 23:24。D2--D4 均完成三个种子的训练、固定 checkpoint 诊断和两种判分。下面使用严格 avg@32，主口径是 458 道干净题，同时保留全部 500 题。比较均按相同种子、相同题目配对。
+
+\subsection{逐种子结果：崩溃运行不剔除}
+
+G11 使用 200 步、批量 128、余弦峰值 $5\times10^{-6}$；D3、D4 使用批量 128、400 步，余弦峰值分别为 $5\times10^{-6}$、$2.5\times10^{-6}$。余弦均从峰值降到其 10\%，没有 warmup。400 步是独立完整运行，调度覆盖 400 步，并非简单接着原 200 步 checkpoint 继续训练。
+
+\begin{table}[H]
+  \caption{第四阶段逐种子结果。生成量单位为亿 token；均值行包含全部三个种子，包括 D3 的崩溃种子。运行名分别为 \texttt{G11lr5cos}、\texttt{G0lr5cos400}、\texttt{G0lr2p5cos400}，后接 \texttt{\_s0}--\texttt{\_s2}。}
+  \label{tab:stage4-runs}
+  \centering
+  \small
+  \begin{tabular}{@{}llrrrl@{}}
+    \toprule
+    配置 & 种子 & avg@32（500） & avg@32（458） & 生成量 & 状态 \\
+    \midrule
+    D2：G11 余弦，200 步 & 0 & 39.08 & 37.66 & 1.709 & 正常完成 \\
+     & 1 & 38.88 & 37.70 & 1.692 & 正常完成 \\
+     & 2 & 39.42 & 38.15 & 1.682 & 正常完成 \\
+     & 均值 & 39.12 & 37.84 & 1.695 & 保留全部种子 \\
+    \midrule
+    D3：400 步，峰值 $5\times10^{-6}$ & 0 & 40.85 & 39.26 & 3.343 & 正常完成 \\
+     & 1 & \textbf{7.73} & \textbf{7.95} & 3.663 & \textbf{训练崩溃，保留} \\
+     & 2 & 40.71 & 39.03 & 3.222 & 正常完成 \\
+     & 均值 & 29.76 & 28.75 & 3.409 & 保留全部种子 \\
+    \midrule
+    D4：400 步，峰值 $2.5\times10^{-6}$ & 0 & 38.71 & 37.53 & 3.380 & 正常完成 \\
+     & 1 & 38.41 & 37.22 & 3.370 & 正常完成 \\
+     & 2 & 38.45 & 37.19 & 3.366 & 正常完成 \\
+     & 均值 & 38.52 & 37.32 & 3.372 & 保留全部种子 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+D3 的种子 1 正常写出了第 400 步 checkpoint，但模型性能崩溃，不能把进程结束当作训练稳定。日志中的贪心验证准确率从第 160 步的 40.88\% 降至第 320 步的 7.82\%，第 400 步为 12.22\%；独立诊断的严格 avg@32 为 7.73\%（全部 500 题），不可解析回答占 83.34\%。本报告使用预定的第 400 步结果，不换成早期最佳 checkpoint，不用重跑替换，也不从均值中删除该种子。另两个种子相对对应的大批量模型分别高 0.49、0.59 个点，只用于说明结果异质性，不作为剔除崩溃后的主结论。
+
+\subsection{预测对照与不确定性}
+
+表~\ref{tab:stage4-diff} 的题目标准误来自固定三个训练种子、对题目均值差重抽样 4,000 次；它描述的是这几个已训练模型在题目上的不确定性。另列三个种子配对差的样本标准差，两种量不能互换。
+
+\begin{table}[H]
+  \caption{第四阶段配对差，单位为百分点。$\pm$ 后为题目 bootstrap 标准误；种子 SD 为三个配对差的样本标准差。所有统计保留崩溃种子。}
+  \label{tab:stage4-diff}
+  \centering
+  \small
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    比较 & 全部 500 题 & 干净 458 题 & 种子 SD（458） \\
+    \midrule
+    D2：G11 余弦 $-$ G0 余弦 & $+1.00\pm0.26$ & $+0.84\pm0.27$ & 0.94 \\
+    D3：400 步高峰值 $-$ 大批量 & $-9.91\pm0.57$ & $-9.56\pm0.58$ & 17.50 \\
+    D4：400 步低峰值 $-$ G0 余弦 & $+0.40\pm0.25$ & $+0.31\pm0.25$ & 0.56 \\
+    D4：400 步低峰值 $-$ 大批量 & $-1.15\pm0.28$ & $-0.99\pm0.29$ & 0.43 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{D2：正向点估计符合预测范围，跨种子证据仍有限。} 原预测为 $+0.5$，范围 $[+0.2,+0.9]$；干净题实测为 $+0.84$，各个种子差为 $+0.19,+0.41,+1.91$。按三个配对种子作 $t$ 区间，95\% 区间为 $[-1.49,+3.16]$，不能仅据题目标准误宣称跨种子稳健显著。G11 与 G0 的生成量为 1.695、1.704 亿，基本接近。
+  \item \textbf{D3：退化预测得到支持，效应大小预测失败。} 原预测是均值约低 1 点，且至少一个种子后期退化；实际一个种子崩溃，保留后的均值低 9.56 点。另两个种子更高，不能解释成所有种子都因多走步数而变差。实际生成量比大批量多 3.7\%，并非严格等 token。
+  \item \textbf{D4：点估计接近预测，但未证明等效。} 相对 G0 余弦为 $+0.31$，在预定的 $\pm0.5$ 范围内；相对大批量为 $-0.99$，三个配对差为 $-1.23,-0.50,-1.25$。实际生成量比大批量多 2.5\%。这支持当前设置下大批量的收益，但尚不能外推为普遍规律。
+\end{itemize}
+
+\subsection{训练题诊断与尚未完成的实验}
+
+D1 已完成种子 0 的两个补充训练题诊断。同一固定 500 道训练题上，G0 余弦、G1 余弦、大批量余弦的 avg@32 分别为 49.32\%、52.08\%、51.08\%；各自在干净验证题上为 37.47\%、38.30\%、38.77\%。这是原始数据集间的差距，尚未重做来源和难度匹配，不能直接检验原先关于“匹配后差距大于 7.5 点”的预测，也不能仅由此把差距归因于记忆。
+
+截至快照时间，D5 的 G0 种子 3、4 及 G10 种子 3 已完成训练，G10 种子 4 到第 120/200 步；四个补充模型的统一诊断尚未完成，不提前拼成五种子结果。第四阶段 B 队列已结束，A 队列按原计划继续。固定 25 个模型的测试集队列仍在等待，报告不含测试集结果。
+
+逐题评分位于 \path{research/data/diag_scores/}；只读日志快照为 \path{research/data/stage4_logs_20261114.json}，汇总为 \path{research/data/stage4_results_20261114.json}。复核脚本 \path{research/scripts/eval_1110/summarize_stage4.py} 按完整三个种子读取，检查每个模型含 500 题、每题 32 条采样，并保留所有结果。
+
+\section{学习率判定实验与固定模型诊断}
+\label{app:lr}
+
+\textbf{设置。} G0 配置只改学习率，取 $3\times10^{-6}$ 和 $5\times10^{-6}$，各 1 个种子，其余与正文相同，仍是每步 1 次更新、严格 on-policy。两次运行都没有触发事先定好的崩溃判据：回答长度稳定在 820--870 token，验证准确率没有大跌。最后 3 次验证的均值分别是 41.0\% 和 41.4\%，基线为 $38.3\pm0.5$。按训练准确率对齐时间，$3\times10^{-6}$ 的进度约是基线的 3 倍，与学习率之比一致；$5\times10^{-6}$ 约 4--7 倍，估计较粗。熵在第 151--200 步降到 0.084 和 0.058，基线为 0.19。
+
+\textbf{固定模型诊断。} 把第 100、200 步的 checkpoint 合并成 HF 模型，在 500 道验证题上各做两次贪心解码和 32 次 $T=1$ 采样（表~\ref{tab:diag}）。诊断起初用的是带 \texttt{math\_verify} 兜底的判分，G0 第 200 步的贪心准确率是 46.2\%，比训练日志高 8 个点。用 verl 自己的验证流程在同一份权重上重跑，得到 38.5\%，与日志一致；再用两种判分给 verl 的输出重新打分，31 道题只有严格判分判错，例如 \texttt{33,\textbackslash!800} 与 \texttt{33800}、\texttt{\textbackslash text\{B\}} 与 \texttt{B}。由此查到兜底在训练中没有生效。差距中约 6 个点来自判分，其余是贪心解码本身的波动。
+
+\begin{table}[H]
+  \caption{固定模型诊断（验证集 500 题，32 次采样）。“严格”是训练实际用的 \texttt{math\_dapo}，“宽松”加上 \texttt{math\_verify} 等价判断。G0 为 3 个种子的均值，学习率实验各 1 个种子。}
+  \label{tab:diag}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    & \multicolumn{3}{c}{严格} & \multicolumn{2}{c}{宽松} & \\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-6}
+    模型 & 贪心 & avg@32 & pass@32 & 贪心 & maj@32 & 格式错误 \\
+    \midrule
+    基座 & 26.2 & 9.9 & 59.8 & 29.0 & 42.6 & 44.3\% \\
+    G0，$1\times10^{-6}$，200 步 & 39.2 & 32.8 & 69.8 & 44.9 & 53.1 & 4.6\% \\
+    $3\times10^{-6}$，100 步 & 38.6 & 35.5 & 71.4 & 44.6 & 54.2 & 4.1\% \\
+    $3\times10^{-6}$，200 步 & 39.8 & 38.4 & 71.4 & 45.6 & 55.0 & 3.9\% \\
+    $5\times10^{-6}$，100 步 & 39.2 & 37.9 & 71.4 & 44.8 & 56.0 & 4.5\% \\
+    $5\times10^{-6}$，200 步 & 41.0 & 39.0 & 71.0 & 47.0 & 54.4 & 4.2\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{观察。}
+\begin{itemize}
+  \item \textbf{判分噪声不小。} 宽松判对的采样中，有 13--18\% 被严格判分判错。也就是说，训练中相当一部分正确回答拿到了 $-1$ 奖励，这是所有组共有的奖励噪声。修正判分后重新训练（单种子）没有带来增益：第 200 步严格口径的 avg@32 是 38.3\%，未修正的同种子运行是 39.0\%。
+  \item \textbf{贪心验证本身有约 1 个点的波动。} 同一模型连跑两次贪心，只有 34--46\% 的回答文本完全相同，准确率最多差 2.6 个点（$5\times10^{-6}$ 第 100 步：44.8 与 47.4）。原因是批次组成不同带来的浮点差异。正文估计的种子标准差 0.70 里，有一部分来自这里。
+  \item \textbf{提高学习率主要提高采样准确率。} 从 $1\times10^{-6}$ 到 $5\times10^{-6}$，avg@32 提高 6.1 个点，贪心只提高约 1.8 个点（单种子），maj@32 约 1.3 个点，pass@32 约 1.2 个点。增益主要来自把采样分布收紧到它的众数上，与熵的下降一致；覆盖率没有因熵下降而变差。
+  \item \textbf{格式学得很早。} 基座有 44\% 的采样没有可解析的答案，第 100 步后各配置都只剩约 4\%。
+\end{itemize}
+
+因此，后续比较以 avg@$k$ 为主指标（波动小，且与训练目标一致），同时报告贪心和 maj@$k$，判分两种口径都给出。
+
+\section{时间安排、算力预算与风险}
+\label{app:plan}
+
+项目按课件建议的节奏安排，从 11 月 2 日到 12 月 7 日共五周；期末报告的截止日期以课程发布为准。实验在 pro5k 服务器上进行（8 张 RTX PRO 5000 72GB，与其他项目共享，目前本项目使用 4 张，每 2 张跑一个实验）。实测每步约 100 秒，单次实验 200 步约 5.6 小时。H1 的核心四组各 3 个种子共 12 次，在 4 张卡上约需 1.5 天。
+
+\begin{table}[H]
+  \caption{时间安排（截至 11 月 14 日）。}
+  \label{tab:schedule}
+  \centering
+  \small
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    阶段 & 日期 & 状态 \\
+    \midrule
+    环境、数据与基线试跑 & 11.2--11.3 & 已完成 \\
+    拆分因素的对照实验（H1），两轮 & 11.3--11.7 & 已完成 \\
+    学习率实验、固定模型诊断、余弦调度 & 11.7--11.10 & 已完成 \\
+    信息量分析与第三阶段对照（G11、批量 256） & 11.10--11.12 & 已完成 \\
+    第四阶段：G11 余弦、400 步对照、补种子 & 11.12--11.15 & 前两项完成，补种子继续 \\
+    固定模型测试集评测、整理复现材料、撰写报告 & 11.15--12.7 & 测试已排队等待 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \caption{风险与降级方案。}
+  \label{tab:risk}
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.3\linewidth}>{\raggedright\arraybackslash}p{0.66\linewidth}@{}}
+    \toprule
+    风险 & 降级方案 \\
+    \midrule
+    组间差异小于种子间波动 & 用 avg@32 和逐题配对提高评测精度，同时报告种子离散度；补种子任务按原队列执行 \\
+    共享 GPU 被占用或进程被误杀 & 优先完成核心组；单次实验改为 1 张卡、减小批大小；失败的运行归档后从头重跑 \\
+    H2 不成立 & H1 的对照结论单独成文 \\
+    $\hat{\sigma}_q$ 代理量与实际梯度方差偏差大 & 在少量步数上直接估计各题的梯度方差，校准代理量 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{文献核对状态}
+\label{app:refs}
+
+检索截止 2026-11-05。“摘要已核对”指已对照 arXiv 摘要核对标题与方法，“全文待读”指正式报告前还需阅读原文。
+
+\begin{table}[H]
+  \caption{已有的采样分配与题目选择方法。}
+  \label{tab:related}
+  \centering
+  \small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.21\linewidth}>{\raggedright\arraybackslash}p{0.5\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}@{}}
+    \toprule
+    方法 & 做法 & 依据的信号 \\
+    \midrule
+    DAPO 动态采样~\cite{yu2025dapo} & 过采样后丢弃准确率为 0 或 1 的组，直到凑满一批 & 组内经验准确率 \\
+    Online Difficulty Filtering~\cite{bae2025odf} & 只保留中等难度的题；证明期望改进的下界与题目成功率的方差有关 & 成功率方差 \\
+    GRESO~\cite{zheng2025greso} & 根据历史奖励在采样前跳过预计无信息的题 & 题目价值在相邻 epoch 间的一致性 \\
+    AR3PO~\cite{zhang2025ar3po} & 难题多采、易题少采，并复用之前的正确回答 & 是否已有正确回答 \\
+    Pilot-Commit~\cite{kim2026pilot} & 先试采估计方差，再把预算投给中等难度的题 & $p(1-p)$（待核对原文） \\
+    HORA~\cite{wang2026hora} & 在 Beta 后验下，最大化“补采后至少一条答对”的概率 & hit utility \\
+    Knapsack RL~\cite{li2025knapsack} & 把每道题的采样预算当作背包问题的物品，按价值和成本分配，难题最多可分到 93 条 & 模型当前的学习状态 \\
+    VIP~\cite{nguyen2026vip} & 用高斯过程预测每题成功率，在固定预算下最小化梯度方差 & 预测的梯度方差 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \caption{文献用处与核对状态。}
+  \label{tab:refs}
+  \centering
+  \small
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    文献 & 用处 & 状态 \\
+    \midrule
+    PPO~\cite{schulman2017ppo} & 裁剪目标 & 课程指定阅读 \\
+    GRPO / DeepSeekMath~\cite{shao2024deepseekmath} & 基线算法 & 课程指定阅读 \\
+    DAPO~\cite{yu2025dapo} & 动态采样、token-mean 聚合 & 摘要与 §3.2 已核对 \\
+    Dr.GRPO~\cite{liu2025drgrpo} & 不除标准差的优势估计 & 待核对 \\
+    Online Difficulty Filtering~\cite{bae2025odf} & 成功率方差下界、中等难度过滤 & 摘要已核对 \\
+    GRESO~\cite{zheng2025greso} & 采样前跳过无信息题 & 摘要已核对 \\
+    AR3PO~\cite{zhang2025ar3po} & 自适应采样与回答复用 & 摘要已核对 \\
+    HORA~\cite{wang2026hora} & Beta 后验下的 hit-utility 分配 & 摘要已核对 \\
+    Knapsack RL~\cite{li2025knapsack} & 按价值和成本分配采样预算 & 摘要已核对 \\
+    VIP~\cite{nguyen2026vip} & 按梯度方差分配，结论与本组不同 & 摘要已核对 \\
+    V$_{0.5}$~\cite{zhang2026v05} & 价值模型先验与按需补采 & 摘要已核对 \\
+    Pilot-Commit~\cite{kim2026pilot} & 试采后分配 & 摘要已核对，全文待读 \\
+    ThinkPrior~\cite{sha2026thinkprior} & 零优势组占比、冷启动难度先验 & 摘要已核对，全文待读 \\
+    GRPO 系方法统一视角~\cite{bay2026identity} & 估计器隐含的难度权重 & 摘要已核对，全文待读 \\
+    VSR~\cite{wang2026vsr} & 对重置状态做 Neyman 分配 & 摘要已核对，全文待读 \\
+    Neyman~\cite{neyman1934} & 分层抽样的最优分配 & 统计学经典结果 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+SARA（arXiv:2607.26253）与 PAIR（arXiv:2608.11368）作者列表相同且身份无法核实，暂不引用。
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% \newpage
+% \input{checklist.tex}
+
+
+\end{document}

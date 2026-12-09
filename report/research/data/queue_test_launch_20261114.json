@@ -1,0 +1,41 @@
+{
+  "started_at": "2026-11-14T23:50:30.331810+08:00",
+  "pid": 3077166,
+  "gpus": [
+    2,
+    3
+  ],
+  "replaced_wait_pid": 2771113,
+  "models": [
+    "base",
+    "G0lr5cos_s0_200",
+    "G0lr5cos_s1_200",
+    "G0lr5cos_s2_200",
+    "G1lr5cos_s0_200",
+    "G1lr5cos_s1_200",
+    "G1lr5cos_s2_200",
+    "G10lr5cos_s0_200",
+    "G10lr5cos_s1_200",
+    "G10lr5cos_s2_200",
+    "G0b256lr5cos_s0_200",
+    "G0b256lr5cos_s1_200",
+    "G0b256lr5cos_s2_200",
+    "G11lr5cos_s0_200",
+    "G11lr5cos_s1_200",
+    "G11lr5cos_s2_200",
+    "G0_s0_200",
+    "G0_s1_200",
+    "G0_s2_200",
+    "G7_s0_200",
+    "G7_s1_200",
+    "G7_s2_200",
+    "G11_s0_200",
+    "G11_s1_200",
+    "G11_s2_200"
+  ],
+  "log": "/home/tione/notebook/rlvr_alloc/logs/queue_test_1114.log",
+  "backup": "/home/tione/notebook/rlvr_alloc/code/scripts/queue_test.sh.bak_20261114_2347",
+  "initial_started_at": "2026-11-14T23:46:03.769357+08:00",
+  "restarted_import_blocked_pid": 3055138,
+  "import_fix_backup": "/home/tione/notebook/rlvr_alloc/code/scripts/dl.py.bak_20261114"
+}
