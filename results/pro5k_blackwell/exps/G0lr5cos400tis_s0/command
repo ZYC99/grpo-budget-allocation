@@ -1,0 +1,1 @@
+code/run_exp.sh GROUP=G0 SEED=0 BSZ=128 ROLLOUT_N=8 PILOT=4 LR=5e-6 SCHED=cos TIM=k3tis GPUS=0,1 
