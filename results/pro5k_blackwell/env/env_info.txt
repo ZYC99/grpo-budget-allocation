@@ -1,0 +1,7 @@
+=== PYTHON & CUDA ===
+Python 3.12.3
+NVIDIA RTX PRO 5000 72GB Blackwell, 580.126.20
+Cuda compilation tools, release 13.1, V13.1.115
+Build cuda_13.1.r13.1/compiler.37061995_0
+=== FLASH_ATTN / TORCH / VLLM / VERL ===
+torch 2.11.0+cu130 cuda 13.0 vllm 0.24.0 verl 0.9.1 transformers 5.9.0 flash_attn 2.8.3.post2

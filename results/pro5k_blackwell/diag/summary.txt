@@ -1,0 +1,115 @@
+(EngineCore pid=325121) INFO 11-08 04:58:13 [core.py:1227] [shutdown] EngineCore: exiting busy loop
+(EngineCore pid=325132) INFO 11-08 04:58:13 [core.py:1227] [shutdown] EngineCore: exiting busy loop
+(EngineCore pid=325145) INFO 11-08 04:58:13 [core.py:1227] [shutdown] EngineCore: exiting busy loop
+(EngineCore pid=325137) INFO 11-08 04:58:13 [core.py:1227] [shutdown] EngineCore: exiting busy loop
+INFO 11-08 05:31:57 [core_client.py:662] [shutdown] MPClient: complete
+INFO 11-08 05:33:28 [core_client.py:662] [shutdown] MPClient: complete
+INFO 11-08 05:34:29 [core_client.py:662] [shutdown] MPClient: complete
+INFO 11-08 05:45:37 [core_client.py:662] [shutdown] MPClient: complete
+INFO 11-08 05:59:21 [core_client.py:662] [shutdown] MPClient: complete
+INFO 11-08 06:00:13 [core_client.py:662] [shutdown] MPClient: complete
+INFO 11-08 06:09:31 [core_client.py:662] [shutdown] MPClient: complete
+INFO 11-08 06:19:11 [core_client.py:662] [shutdown] MPClient: complete
+diag/merged/G0lr5r1_s0_200 gen 1408s score 31s timeouts 5 greedy 0.430 greedy2 0.448 same 0.378 avg 0.443 maj 0.522 pass 0.754 invalid 0.033
+diag/merged/G0lr5_s1_200 gen 1448s score 24s timeouts 3 greedy 0.398 greedy2 0.406 same 0.304 avg 0.398 maj 0.522 pass 0.756 invalid 0.026
+diag/merged/G1_s0_200 gen 1317s score 30s timeouts 4 greedy 0.446 greedy2 0.462 same 0.364 avg 0.397 maj 0.542 pass 0.770 invalid 0.043
+diag/merged/G10lr5_s1_200 gen 1249s score 26s timeouts 4 greedy 0.500 greedy2 0.502 same 0.398 avg 0.466 maj 0.548 pass 0.734 invalid 0.020
+diag/merged/G0lr5_s2_200 gen 1236s score 17s timeouts 2 greedy 0.450 greedy2 0.456 same 0.324 avg 0.436 maj 0.528 pass 0.772 invalid 0.023
+diag/merged/G0lr5r1_s0_100 gen 1363s score 27s timeouts 4 greedy 0.434 greedy2 0.446 same 0.382 avg 0.440 maj 0.536 pass 0.776 invalid 0.040
+diag/merged/G1_s2_200 gen 1303s score 15s timeouts 1 greedy 0.468 greedy2 0.464 same 0.342 avg 0.394 maj 0.528 pass 0.736 invalid 0.044
+diag/merged/G1_s1_200 gen 1307s score 15s timeouts 1 greedy 0.430 greedy2 0.436 same 0.370 avg 0.394 maj 0.540 pass 0.762 invalid 0.042
+diag/merged/G1lr5_s0_100 gen 1336s score 24s timeouts 3 greedy 0.426 greedy2 0.436 same 0.406 avg 0.436 maj 0.530 pass 0.762 invalid 0.035
+diag/merged/G0lr5_s1_100 gen 1305s score 42s timeouts 7 greedy 0.458 greedy2 0.468 same 0.408 avg 0.435 maj 0.540 pass 0.786 invalid 0.037
+diag/merged/G10_s1_200 gen 1330s score 15s timeouts 1 greedy 0.456 greedy2 0.446 same 0.340 avg 0.393 maj 0.538 pass 0.776 invalid 0.044
+diag/merged/G10_s0_200 gen 1335s score 25s timeouts 3 greedy 0.450 greedy2 0.458 same 0.338 avg 0.387 maj 0.530 pass 0.766 invalid 0.047
+diag/merged/G0lr5_s2_100 gen 1288s score 22s timeouts 3 greedy 0.476 greedy2 0.468 same 0.378 avg 0.439 maj 0.558 pass 0.772 invalid 0.039
+diag/merged/G10_s2_200 gen 1299s score 25s timeouts 3 greedy 0.462 greedy2 0.458 same 0.368 avg 0.397 maj 0.546 pass 0.774 invalid 0.045
+diag/merged/G0_s0_100 gen 1393s score 23s timeouts 2 greedy 0.448 greedy2 0.430 same 0.328 avg 0.350 maj 0.518 pass 0.738 invalid 0.077
+diag/merged/x_G0s0_b1.5 gen 1274s score 9s timeouts 0 greedy 0.434 greedy2 0.434 same 0.372 avg 0.403 maj 0.526 pass 0.782 invalid 0.036
+diag/merged/x_G0s0_b2 gen 1285s score 38s timeouts 6 greedy 0.466 greedy2 0.450 same 0.390 avg 0.410 maj 0.524 pass 0.758 invalid 0.046
+diag/merged/x_G0s0_b3 gen 1378s score 11s timeouts 1 greedy 0.376 greedy2 0.370 same 0.432 avg 0.387 maj 0.502 pass 0.754 invalid 0.082
+diag/merged/x_G0mean_b1 gen 1329s score 33s timeouts 4 greedy 0.446 greedy2 0.422 same 0.364 avg 0.380 maj 0.520 pass 0.782 invalid 0.050
+diag/merged/x_G0mean_b1.5 gen 1300s score 14s timeouts 1 greedy 0.432 greedy2 0.434 same 0.334 avg 0.406 maj 0.532 pass 0.788 invalid 0.036
+diag/merged/x_G0mean_b2 gen 1292s score 27s timeouts 3 greedy 0.450 greedy2 0.452 same 0.370 avg 0.410 maj 0.542 pass 0.770 invalid 0.042
+diag/merged/x_G0mean_b3 gen 1446s score 17s timeouts 2 greedy 0.390 greedy2 0.380 same 0.400 avg 0.381 maj 0.494 pass 0.754 invalid 0.083
+diag/merged/x_all9_b1 gen 1325s score 25s timeouts 3 greedy 0.442 greedy2 0.438 same 0.366 avg 0.383 maj 0.516 pass 0.778 invalid 0.047
+diag/merged/x_all9_b2 gen 1324s score 27s timeouts 4 greedy 0.408 greedy2 0.426 same 0.406 avg 0.409 maj 0.526 pass 0.762 invalid 0.050
+diag/merged/x_all9_b3 gen 1348s score 22s timeouts 3 greedy 0.386 greedy2 0.400 same 0.422 avg 0.400 maj 0.504 pass 0.754 invalid 0.061
+[cos200] diag/merged/G1lr5cos_s0_200 gen 1274s score 17s timeouts 2 greedy 0.462 greedy2 0.474 same 0.432 avg 0.451 maj 0.530 pass 0.778 invalid 0.032
+[cos200] diag/merged/G0lr5cos_s0_200 gen 1319s score 12s timeouts 1 greedy 0.458 greedy2 0.456 same 0.412 avg 0.443 maj 0.546 pass 0.784 invalid 0.038
+[cos200] diag/merged/G10lr5cos_s0_200 gen 1229s score 37s timeouts 6 greedy 0.468 greedy2 0.472 same 0.436 avg 0.443 maj 0.534 pass 0.762 invalid 0.030
+[cos200] diag/merged/G0lr5cos_s1_200 gen 1303s score 12s timeouts 1 greedy 0.472 greedy2 0.472 same 0.418 avg 0.441 maj 0.534 pass 0.774 invalid 0.042
+[cos200] diag/merged/G1lr5cos_s1_200 gen 1401s score 22s timeouts 3 greedy 0.466 greedy2 0.474 same 0.434 avg 0.456 maj 0.538 pass 0.786 invalid 0.035
+[cos200] diag/merged/G10lr5cos_s1_200 gen 1235s score 15s timeouts 1 greedy 0.448 greedy2 0.438 same 0.446 avg 0.442 maj 0.524 pass 0.764 invalid 0.037
+[cos200] diag/merged/G1lr5cos_s2_200 gen 1202s score 21s timeouts 3 greedy 0.460 greedy2 0.468 same 0.426 avg 0.451 maj 0.550 pass 0.786 invalid 0.028
+[soupA] diag/merged/G10lr5cos_s2_200 gen 1320s score 26s timeouts 4 greedy 0.440 greedy2 0.448 same 0.422 avg 0.454 maj 0.558 pass 0.774 invalid 0.037
+[soupA] diag/merged/soup_G0lr5cos_200 gen 1317s score 37s timeouts 6 greedy 0.462 greedy2 0.468 same 0.412 avg 0.436 maj 0.544 pass 0.786 invalid 0.039
+[cos200] diag/merged/G0lr5cos_s2_200 gen 1359s score 22s timeouts 3 greedy 0.430 greedy2 0.426 same 0.428 avg 0.429 maj 0.528 pass 0.758 invalid 0.052
+[soupA] diag/merged/soup_G0lr5_100 gen 1299s score 12s timeouts 1 greedy 0.466 greedy2 0.466 same 0.358 avg 0.431 maj 0.566 pass 0.770 invalid 0.037
+[soupA] diag/merged/soup_G0lr5_200 gen 1320s score 42s timeouts 7 greedy 0.450 greedy2 0.454 same 0.418 avg 0.445 maj 0.520 pass 0.750 invalid 0.030
+[old200] diag/merged/G7_s0_200 gen 1302s score 21s timeouts 2 greedy 0.448 greedy2 0.446 same 0.374 avg 0.380 maj 0.532 pass 0.748 invalid 0.045
+[old200] diag/merged/G2_s0_200 gen 1313s score 18s timeouts 1 greedy 0.444 greedy2 0.454 same 0.354 avg 0.385 maj 0.540 pass 0.762 invalid 0.045
+[train500] diag/merged/G0lr5cos_s0_200 gen 1234s score 11s timeouts 1 greedy 0.552 greedy2 0.564 same 0.426 avg 0.555 maj 0.658 pass 0.826 invalid 0.026
+[old200] diag/merged/G8_s0_200 gen 1322s score 20s timeouts 2 greedy 0.442 greedy2 0.444 same 0.366 avg 0.377 maj 0.530 pass 0.776 invalid 0.047
+[old200] diag/merged/G3_s0_200 gen 1363s score 15s timeouts 1 greedy 0.440 greedy2 0.440 same 0.324 avg 0.386 maj 0.522 pass 0.754 invalid 0.047
+[train500] diag/merged/base gen 2157s score 32s timeouts 2 greedy 0.312 greedy2 0.306 same 0.396 avg 0.140 maj 0.546 pass 0.726 invalid 0.452
+[train500] diag/merged/G0_s0_200 gen 1273s score 25s timeouts 3 greedy 0.540 greedy2 0.534 same 0.336 avg 0.465 maj 0.624 pass 0.820 invalid 0.042
+[old200] diag/merged/G9_s0_200 gen 1344s score 21s timeouts 2 greedy 0.466 greedy2 0.452 same 0.332 avg 0.382 maj 0.534 pass 0.762 invalid 0.047
+[old200] diag/merged/G4_s0_200 gen 1331s score 10s timeouts 0 greedy 0.458 greedy2 0.452 same 0.352 avg 0.386 maj 0.536 pass 0.756 invalid 0.045
+[old200] diag/merged/G7_s1_200 gen 1322s score 15s timeouts 1 greedy 0.428 greedy2 0.438 same 0.282 avg 0.380 maj 0.520 pass 0.756 invalid 0.047
+[old200] diag/merged/G2_s1_200 gen 1316s score 37s timeouts 5 greedy 0.438 greedy2 0.430 same 0.362 avg 0.387 maj 0.536 pass 0.778 invalid 0.044
+[old200] diag/merged/G3_s1_200 gen 1339s score 15s timeouts 1 greedy 0.442 greedy2 0.452 same 0.370 avg 0.383 maj 0.532 pass 0.774 invalid 0.045
+[old200] diag/merged/G8_s1_200 gen 1306s score 18s timeouts 1 greedy 0.446 greedy2 0.430 same 0.364 avg 0.381 maj 0.542 pass 0.764 invalid 0.047
+[old200] diag/merged/G4_s1_200 gen 1324s score 20s timeouts 2 greedy 0.446 greedy2 0.452 same 0.336 avg 0.388 maj 0.546 pass 0.766 invalid 0.044
+[old200] diag/merged/G9_s1_200 gen 1330s score 35s timeouts 5 greedy 0.428 greedy2 0.460 same 0.338 avg 0.381 maj 0.532 pass 0.780 invalid 0.049
+[old200] diag/merged/G2_s2_200 gen 1335s score 22s timeouts 2 greedy 0.444 greedy2 0.466 same 0.326 avg 0.384 maj 0.532 pass 0.756 invalid 0.043
+[old200] diag/merged/G7_s2_200 gen 1307s score 20s timeouts 2 greedy 0.426 greedy2 0.434 same 0.300 avg 0.380 maj 0.522 pass 0.764 invalid 0.043
+[old200] diag/merged/G3_s2_200 gen 1351s score 25s timeouts 3 greedy 0.452 greedy2 0.436 same 0.362 avg 0.390 maj 0.538 pass 0.770 invalid 0.046
+[old200] diag/merged/G8_s2_200 gen 1321s score 16s timeouts 1 greedy 0.432 greedy2 0.452 same 0.344 avg 0.380 maj 0.512 pass 0.764 invalid 0.046
+[old200] diag/merged/G9_s2_200 gen 1320s score 16s timeouts 1 greedy 0.424 greedy2 0.432 same 0.340 avg 0.382 maj 0.534 pass 0.762 invalid 0.046
+[old200] diag/merged/G4_s2_200 gen 1371s score 10s timeouts 0 greedy 0.444 greedy2 0.440 same 0.324 avg 0.388 maj 0.538 pass 0.764 invalid 0.045
+[g11] diag/merged/G11_s1_200 gen 1322s score 10s timeouts 0 greedy 0.446 greedy2 0.456 same 0.334 avg 0.390 maj 0.522 pass 0.776 invalid 0.043
+[g11] diag/merged/G11_s0_200 gen 1329s score 20s timeouts 1 greedy 0.460 greedy2 0.434 same 0.344 avg 0.388 maj 0.534 pass 0.762 invalid 0.043
+[b256A] diag/merged/G0b256_s0_200 gen 1346s score 30s timeouts 4 greedy 0.476 greedy2 0.466 same 0.332 avg 0.397 maj 0.528 pass 0.776 invalid 0.043
+[g11] diag/merged/G11_s2_200 gen 1340s score 15s timeouts 1 greedy 0.466 greedy2 0.458 same 0.332 avg 0.391 maj 0.530 pass 0.760 invalid 0.045
+[b256A] diag/merged/G0b256_s1_200 gen 1321s score 21s timeouts 2 greedy 0.456 greedy2 0.452 same 0.374 avg 0.398 maj 0.524 pass 0.768 invalid 0.041
+[cos100] diag/merged/G1lr5cos_s0_100 gen 1331s score 22s timeouts 3 greedy 0.458 greedy2 0.468 same 0.434 avg 0.441 maj 0.548 pass 0.780 invalid 0.038
+[cos100] diag/merged/G0lr5cos_s0_100 gen 1401s score 21s timeouts 2 greedy 0.472 greedy2 0.460 same 0.404 avg 0.425 maj 0.544 pass 0.798 invalid 0.043
+[cos100] diag/merged/G10lr5cos_s0_100 gen 1236s score 27s timeouts 4 greedy 0.464 greedy2 0.470 same 0.426 avg 0.441 maj 0.538 pass 0.778 invalid 0.034
+[cos100] diag/merged/G0lr5cos_s1_100 gen 1334s score 27s timeouts 4 greedy 0.436 greedy2 0.436 same 0.404 avg 0.429 maj 0.546 pass 0.796 invalid 0.040
+[cos100] diag/merged/G10lr5cos_s1_100 gen 1253s score 18s timeouts 2 greedy 0.454 greedy2 0.446 same 0.426 avg 0.434 maj 0.540 pass 0.790 invalid 0.037
+[cos100] diag/merged/G1lr5cos_s1_100 gen 1428s score 23s timeouts 3 greedy 0.434 greedy2 0.442 same 0.372 avg 0.441 maj 0.542 pass 0.786 invalid 0.040
+[cos100] diag/merged/G1lr5cos_s2_100 gen 1258s score 12s timeouts 1 greedy 0.454 greedy2 0.450 same 0.426 avg 0.439 maj 0.540 pass 0.782 invalid 0.035
+[cos100] diag/merged/G0lr5cos_s2_100 gen 1472s score 13s timeouts 1 greedy 0.454 greedy2 0.450 same 0.406 avg 0.422 maj 0.524 pass 0.762 invalid 0.059
+[cos100] diag/merged/G10lr5cos_s2_100 gen 1330s score 23s timeouts 3 greedy 0.468 greedy2 0.466 same 0.392 avg 0.434 maj 0.540 pass 0.786 invalid 0.037
+[b256B] diag/merged/G0b256_s2_200 gen 1349s score 15s timeouts 1 greedy 0.448 greedy2 0.448 same 0.372 avg 0.398 maj 0.532 pass 0.766 invalid 0.043
+[b256cosB] diag/merged/G0b256lr5cos_s2_200 gen 1228s score 32s timeouts 5 greedy 0.480 greedy2 0.490 same 0.448 avg 0.457 maj 0.562 pass 0.776 invalid 0.033
+[b256cosA] diag/merged/G0b256lr5cos_s1_200 gen 1190s score 29s timeouts 4 greedy 0.464 greedy2 0.466 same 0.450 avg 0.445 maj 0.544 pass 0.770 invalid 0.030
+[b256cosA] diag/merged/G0b256lr5cos_s0_200 gen 1271s score 6s timeouts 0 greedy 0.470 greedy2 0.482 same 0.436 avg 0.457 maj 0.538 pass 0.764 invalid 0.029
+[train500b] diag/merged/G1lr5cos_s0_200 gen 1187s score 6s timeouts 0 greedy 0.576 greedy2 0.588 same 0.468 avg 0.582 maj 0.676 pass 0.836 invalid 0.023
+[train500b] diag/merged/G0b256lr5cos_s0_200 gen 1216s score 6s timeouts 0 greedy 0.578 greedy2 0.586 same 0.430 avg 0.571 maj 0.648 pass 0.844 invalid 0.019
+[g11cos] diag/merged/G11lr5cos_s1_200 gen 1297s score 17s timeouts 2 greedy 0.454 greedy2 0.464 same 0.362 avg 0.447 maj 0.534 pass 0.766 invalid 0.033
+[g11cos] diag/merged/G11lr5cos_s0_200 gen 1332s score 47s timeouts 8 greedy 0.446 greedy2 0.450 same 0.412 avg 0.449 maj 0.534 pass 0.788 invalid 0.036
+[g11cos] diag/merged/G11lr5cos_s2_200 gen 1298s score 21s timeouts 3 greedy 0.456 greedy2 0.458 same 0.408 avg 0.452 maj 0.536 pass 0.772 invalid 0.031
+[s400a] diag/merged/G0lr5cos400_s0_400 gen 1252s score 26s timeouts 4 greedy 0.486 greedy2 0.492 same 0.420 avg 0.467 maj 0.550 pass 0.770 invalid 0.019
+[s400a] diag/merged/G0lr5cos400_s2_400 gen 1175s score 7s timeouts 0 greedy 0.450 greedy2 0.470 same 0.448 avg 0.464 maj 0.552 pass 0.762 invalid 0.022
+[s400a] diag/merged/G0lr5cos400_s1_400 gen 3997s score 3s timeouts 0 greedy 0.148 greedy2 0.154 same 0.238 avg 0.093 maj 0.254 pass 0.316 invalid 0.834
+[s400b] diag/merged/G0lr2p5cos400_s1_400 gen 1319s score 14s timeouts 1 greedy 0.468 greedy2 0.460 same 0.410 avg 0.442 maj 0.532 pass 0.794 invalid 0.035
+[s400b] diag/merged/G0lr2p5cos400_s0_400 gen 1325s score 46s timeouts 8 greedy 0.466 greedy2 0.474 same 0.402 avg 0.446 maj 0.542 pass 0.774 invalid 0.039
+[s400b] diag/merged/G0lr2p5cos400_s2_400 gen 1349s score 32s timeouts 5 greedy 0.450 greedy2 0.454 same 0.398 avg 0.442 maj 0.540 pass 0.768 invalid 0.040
+[seeds34] diag/merged/G10lr5cos_s3_200 gen 1297s score 17s timeouts 2 greedy 0.454 greedy2 0.454 same 0.390 avg 0.448 maj 0.546 pass 0.778 invalid 0.034
+[seeds34] diag/merged/G0lr5cos_s3_200 gen 1313s score 31s timeouts 5 greedy 0.458 greedy2 0.480 same 0.420 avg 0.441 maj 0.532 pass 0.786 invalid 0.034
+[seeds34] diag/merged/G10lr5cos_s4_200 gen 1208s score 17s timeouts 2 greedy 0.484 greedy2 0.474 same 0.442 avg 0.453 maj 0.542 pass 0.768 invalid 0.033
+[seeds34] diag/merged/G0lr5cos_s4_200 gen 1235s score 23s timeouts 3 greedy 0.452 greedy2 0.448 same 0.436 avg 0.441 maj 0.538 pass 0.780 invalid 0.030
+[s400tis_s1] diag/merged/G0lr5cos400tis_s1_400 gen 1244s score 16s timeouts 2 greedy 0.490 greedy2 0.490 same 0.398 avg 0.469 maj 0.552 pass 0.756 invalid 0.020
+[g12_1e6] diag/merged/G12_s0_200 gen 1296s score 20s timeouts 2 greedy 0.456 greedy2 0.458 same 0.354 avg 0.389 maj 0.524 pass 0.778 invalid 0.040
+[g12_1e6] diag/merged/G12_s1_200 gen 1314s score 15s timeouts 1 greedy 0.468 greedy2 0.428 same 0.354 avg 0.386 maj 0.548 pass 0.768 invalid 0.042
+[g12_1e6] diag/merged/G12_s2_200 gen 1353s score 25s timeouts 3 greedy 0.450 greedy2 0.442 same 0.324 avg 0.389 maj 0.530 pass 0.770 invalid 0.047
+[b256g4_cos] diag/merged/G0b256g4lr5cos_s0_200 gen 1252s score 15s timeouts 1 greedy 0.464 greedy2 0.450 same 0.452 avg 0.444 maj 0.548 pass 0.782 invalid 0.033
+[b256g4_cos] diag/merged/G0b256g4lr5cos_s1_200 gen 1279s score 29s timeouts 4 greedy 0.472 greedy2 0.466 same 0.388 avg 0.437 maj 0.536 pass 0.776 invalid 0.034
+[b256g4_cos] diag/merged/G0b256g4lr5cos_s2_200 gen 1379s score 23s timeouts 3 greedy 0.426 greedy2 0.444 same 0.416 avg 0.420 maj 0.526 pass 0.760 invalid 0.047
+[g13_1e6] diag/merged/G13_s1_200 gen 1298s score 27s timeouts 3 greedy 0.460 greedy2 0.452 same 0.374 avg 0.379 maj 0.528 pass 0.760 invalid 0.044
+[g13_1e6] diag/merged/G13_s0_200 gen 1377s score 20s timeouts 2 greedy 0.452 greedy2 0.448 same 0.340 avg 0.381 maj 0.526 pass 0.766 invalid 0.049
+[g13_1e6] diag/merged/G13_s2_200 gen 1355s score 25s timeouts 3 greedy 0.450 greedy2 0.450 same 0.348 avg 0.382 maj 0.538 pass 0.780 invalid 0.051
+[s400tis_s2] diag/merged/G0lr5cos400tis_s2_400 gen 1228s score 17s timeouts 2 greedy 0.492 greedy2 0.484 same 0.466 avg 0.471 maj 0.560 pass 0.774 invalid 0.021
+[s400tis_s0] diag/merged/G0lr5cos400tis_s0_400 gen 1258s score 13s timeouts 1 greedy 0.466 greedy2 0.480 same 0.426 avg 0.463 maj 0.526 pass 0.768 invalid 0.021
