@@ -1,0 +1,35 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv*/
+*.egg-info/
+
+# Large model weights, checkpoints, raw pickle dumps, and TB binaries
+models/
+ckpt/
+merged/
+*.safetensors
+*.pt
+*.bin
+*.gen.pkl
+events.out.tfevents.*
+tensorboard_log/
+_aborted/
+*.lock
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+*.toc
+report/tmp/
